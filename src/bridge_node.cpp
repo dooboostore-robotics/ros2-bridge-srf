@@ -9,8 +9,8 @@
 #include <string>
 #include <thread>
 
-#include "srf/app.hpp"
-#include "srf/bridges/ros2/ros2_bridge.hpp"
+#include "srf_engine/app.hpp"
+#include "ros2_bridge_srf/ros2_bridge.hpp"
 
 namespace {
 
@@ -30,7 +30,7 @@ void usage(const char* program) {
 int main(int argc, char** argv) {
   std::string robot;
   std::string token;
-  srf::ros2::Ros2BridgeOptions bridge_options;
+  ros2_bridge_srf::Ros2BridgeOptions bridge_options;
   for (int i = 1; i < argc; ++i) {
     const std::string argument = argv[i];
     const bool has_value = i + 1 < argc;
@@ -58,13 +58,13 @@ int main(int argc, char** argv) {
   std::signal(SIGINT, [](int) { running = false; });
   std::signal(SIGTERM, [](int) { running = false; });
 
-  srf::Context::Options options;
+  srf_engine::Context::Options options;
   options.name = bridge_options.node_name;
   options.network.name = bridge_options.node_name;
   options.network.servers = {robot};
   options.network.token = token;
-  srf::App app(nullptr, std::move(options),
-               srf::extensions(std::make_unique<srf::ros2::Ros2Bridge>(bridge_options)));
+  srf_engine::App app(nullptr, std::move(options),
+               srf_engine::extensions(std::make_unique<ros2_bridge_srf::Ros2Bridge>(bridge_options)));
   std::printf("[srf_ros2_bridge] robot=%s namespace='%s'\n", robot.c_str(), bridge_options.ros_namespace.c_str());
   while (running) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));

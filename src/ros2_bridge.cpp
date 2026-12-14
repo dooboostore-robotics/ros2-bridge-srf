@@ -1,4 +1,4 @@
-#include "srf/bridges/ros2/ros2_bridge.hpp"
+#include "ros2_bridge_srf/ros2_bridge.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -17,11 +17,11 @@
 #include <rmw/types.h>
 
 #include "convert.hpp"
-#include "srf/action.hpp"
-#include "srf/context.hpp"
-#include "srf/service.hpp"
+#include "srf_engine/action.hpp"
+#include "srf_engine/context.hpp"
+#include "srf_engine/service.hpp"
 
-namespace srf::ros2 {
+namespace ros2_bridge_srf {
 
 namespace {
 
@@ -72,7 +72,7 @@ bool same_gid(const rmw_gid_t& a, const rmw_gid_t& b) {
 struct Ros2Bridge::Impl {
   // 경로 하나. 방향에 따라 SRF 구독 + ROS 발행, ROS 구독 + SRF 발행을 든다.
   struct Link {
-    std::shared_ptr<srf::detail::SubscriptionBase> srf_subscription;
+    std::shared_ptr<srf_engine::detail::SubscriptionBase> srf_subscription;
     std::shared_ptr<rclcpp::PublisherBase> ros_publisher;
     std::shared_ptr<rclcpp::SubscriptionBase> ros_subscription;
   };
@@ -80,7 +80,7 @@ struct Ros2Bridge::Impl {
   using MakeLink = std::function<Link(Impl&, const TopicRoute&, const std::string& ros_topic)>;
 
   struct ServiceLink {
-    srf::ServiceServer srf_service;
+    srf_engine::ServiceServer srf_service;
     rclcpp::ServiceBase::SharedPtr ros_service;
     rclcpp::ClientBase::SharedPtr ros_client;
   };
@@ -151,7 +151,7 @@ struct Ros2Bridge::Impl {
               const auto wait = self.timeout();
               if (route.direction == Direction::RosToSrf) {
                 using Handle = rclcpp_action::ServerGoalHandle<A>;
-                auto srf_client = std::make_shared<srf::ActionClient<SGoal, SFeedback, SResult>>(context, route.name);
+                auto srf_client = std::make_shared<srf_engine::ActionClient<SGoal, SFeedback, SResult>>(context, route.name);
                 auto server = rclcpp_action::create_server<A>(
                     self.node, ros_name,
                     [](const rclcpp_action::GoalUUID&, std::shared_ptr<const typename A::Goal>) {
@@ -165,7 +165,7 @@ struct Ros2Bridge::Impl {
                         auto result = std::make_shared<typename A::Result>();
                         SGoal goal;
                         detail::convert(*handle->get_goal(), goal);
-                        std::shared_ptr<srf::ClientGoalHandle<SGoal, SFeedback, SResult>> srf_handle;
+                        std::shared_ptr<srf_engine::ClientGoalHandle<SGoal, SFeedback, SResult>> srf_handle;
                         try {
                           srf_handle = srf_client->send_goal(goal, [handle](const SFeedback& feedback) {
                             auto ros_feedback = std::make_shared<typename A::Feedback>();
@@ -181,10 +181,10 @@ struct Ros2Bridge::Impl {
                           return;
                         }
                         bool cancel_sent = false;
-                        srf::ActionResult outcome{srf::GoalStatus::Accepted, std::any{}};
+                        srf_engine::ActionResult outcome{srf_engine::GoalStatus::Accepted, std::any{}};
                         while (!self.stopping.load()) {
                           outcome = srf_handle->result(0.05);
-                          if (outcome.status != srf::GoalStatus::Accepted) {
+                          if (outcome.status != srf_engine::GoalStatus::Accepted) {
                             break;
                           }
                           if (handle->is_canceling() && !cancel_sent) {
@@ -196,9 +196,9 @@ struct Ros2Bridge::Impl {
                             detail::convert(*value, *result);
                           }
                         }
-                        if (outcome.status == srf::GoalStatus::Succeeded) {
+                        if (outcome.status == srf_engine::GoalStatus::Succeeded) {
                           handle->succeed(result);
-                        } else if (outcome.status == srf::GoalStatus::Canceled && handle->is_canceling()) {
+                        } else if (outcome.status == srf_engine::GoalStatus::Canceled && handle->is_canceling()) {
                           handle->canceled(result);
                         } else {
                           handle->abort(result);
@@ -209,8 +209,8 @@ struct Ros2Bridge::Impl {
                 return std::make_shared<std::pair<decltype(server), decltype(srf_client)>>(server, srf_client);
               }
               auto client = rclcpp_action::create_client<A>(self.node, ros_name, self.group);
-              auto srf_server = std::make_shared<srf::ActionServer<SGoal, SFeedback, SResult>>(
-                  context, route.name, [&self, client, wait, ros_name](srf::ServerGoalHandle<SGoal, SFeedback>& srf_handle) {
+              auto srf_server = std::make_shared<srf_engine::ActionServer<SGoal, SFeedback, SResult>>(
+                  context, route.name, [&self, client, wait, ros_name](srf_engine::ServerGoalHandle<SGoal, SFeedback>& srf_handle) {
                     SResult srf_result;
                     if (!client->wait_for_action_server(std::chrono::duration_cast<std::chrono::nanoseconds>(wait))) {
                       throw std::runtime_error("ROS 액션 서버 '" + ros_name + "'가 없다");
@@ -254,11 +254,11 @@ struct Ros2Bridge::Impl {
 
   static const std::unordered_map<std::string, MakeAction>& action_table() {
 #ifdef SRF_ROS2_HAS_NAV2
-    nav::register_codecs();  // the srf side of the action may be another peer (idempotent)
+    srf_nav::register_codecs();  // the srf side of the action may be another peer (idempotent)
 #endif
     static const std::unordered_map<std::string, MakeAction> types{
 #ifdef SRF_ROS2_HAS_NAV2
-        action_entry<nav::NavigateToPoseGoal, nav::NavigateToPoseFeedback, nav::NavigateToPoseResult,
+        action_entry<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback, srf_nav::NavigateToPoseResult,
                      nav2_msgs::action::NavigateToPose>("nav2_msgs/NavigateToPose"),
 #endif
     };
@@ -511,4 +511,4 @@ void Ros2Bridge::start(Context& context) { impl_->start(context); }
 
 void Ros2Bridge::shutdown() { impl_->shutdown(); }
 
-}  // namespace srf::ros2
+}  // namespace ros2_bridge_srf

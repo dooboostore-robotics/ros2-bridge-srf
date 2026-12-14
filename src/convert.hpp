@@ -26,14 +26,14 @@
 #include <std_srvs/srv/trigger.hpp>
 #ifdef SRF_ROS2_HAS_NAV2
 #include <nav2_msgs/action/navigate_to_pose.hpp>
-#include "srf/nav/codecs.hpp"
-#include "srf/nav/msgs.hpp"
+#include "srf_nav/codecs.hpp"
+#include "srf_nav/msgs.hpp"
 #endif
 #include <tf2_msgs/msg/tf_message.hpp>
 
-#include "srf/msgs.hpp"
+#include "srf_engine/msgs.hpp"
 
-namespace srf::ros2::detail {
+namespace ros2_bridge_srf::detail {
 
 namespace rm = ::geometry_msgs::msg;
 
@@ -312,34 +312,34 @@ inline double from_ros_duration(const builtin_interfaces::msg::Duration& d) {
   return static_cast<double>(d.sec) + static_cast<double>(d.nanosec) * 1e-9;
 }
 
-inline void convert(const NavigateToPose::Goal& in, nav::NavigateToPoseGoal& out) {
+inline void convert(const NavigateToPose::Goal& in, srf_nav::NavigateToPoseGoal& out) {
   convert(in.pose, out.pose);
   out.behavior_tree = in.behavior_tree;
 }
-inline void convert(const nav::NavigateToPoseGoal& in, NavigateToPose::Goal& out) {
+inline void convert(const srf_nav::NavigateToPoseGoal& in, NavigateToPose::Goal& out) {
   convert(in.pose, out.pose);
   out.behavior_tree = in.behavior_tree;
 }
-inline void convert(const nav::NavigateToPoseFeedback& in, NavigateToPose::Feedback& out) {
+inline void convert(const srf_nav::NavigateToPoseFeedback& in, NavigateToPose::Feedback& out) {
   convert(in.current_pose, out.current_pose);
   out.navigation_time = to_ros_duration(in.navigation_time);
   out.number_of_recoveries = static_cast<decltype(out.number_of_recoveries)>(in.number_of_recoveries);
   out.distance_remaining = static_cast<float>(in.distance_remaining);
 }
-inline void convert(const NavigateToPose::Feedback& in, nav::NavigateToPoseFeedback& out) {
+inline void convert(const NavigateToPose::Feedback& in, srf_nav::NavigateToPoseFeedback& out) {
   convert(in.current_pose, out.current_pose);
   out.navigation_time = from_ros_duration(in.navigation_time);
   out.number_of_recoveries = in.number_of_recoveries;
   out.distance_remaining = in.distance_remaining;
 }
-inline void convert(const nav::NavigateToPoseResult& in, NavigateToPose::Result& out) {
+inline void convert(const srf_nav::NavigateToPoseResult& in, NavigateToPose::Result& out) {
   out.error_code = static_cast<decltype(out.error_code)>(in.error_code);
   out.error_msg = in.error_msg;
 }
-inline void convert(const NavigateToPose::Result& in, nav::NavigateToPoseResult& out) {
+inline void convert(const NavigateToPose::Result& in, srf_nav::NavigateToPoseResult& out) {
   out.error_code = in.error_code;
   out.error_msg = in.error_msg;
 }
 #endif
 
-}  // namespace srf::ros2::detail
+}  // namespace ros2_bridge_srf::detail

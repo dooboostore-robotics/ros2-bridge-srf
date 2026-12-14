@@ -33,12 +33,12 @@ function(srf_add_repo repo dir_var binary_dir)
 endfunction()
 
 set(SRF_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-engine" CACHE PATH "srf-engine checkout (fetched from GitHub when missing)")
-if(NOT TARGET srf::core)
+if(NOT TARGET srf_engine::srf_engine)
   set(SRF_BUILD_TESTS OFF)
   set(SRF_BUILD_BENCH OFF)
   srf_add_repo(srf-engine SRF_ENGINE_DIR srf_engine)
 endif()
-get_target_property(SRF_ENGINE_SOURCE_DIR srf_core SOURCE_DIR)
+get_target_property(SRF_ENGINE_SOURCE_DIR srf_engine SOURCE_DIR)
 
 set(SRF_ROS2_MSG_TARGETS
   rclcpp::rclcpp
@@ -53,19 +53,19 @@ set(SRF_ROS2_MSG_TARGETS
 
 # 헤더(ros2_bridge.hpp)는 rclcpp를 포함하지 않는다. ROS는 링크할 때만 붙는다.
 add_library(srf_ros2_bridge STATIC src/ros2_bridge.cpp)
-add_library(srf::ros2_bridge ALIAS srf_ros2_bridge)
+add_library(ros2_bridge_srf::ros2_bridge_srf ALIAS srf_ros2_bridge)
 target_include_directories(srf_ros2_bridge PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
-target_link_libraries(srf_ros2_bridge PUBLIC srf::core ${SRF_ROS2_MSG_TARGETS})
+target_link_libraries(srf_ros2_bridge PUBLIC srf_engine::srf_engine ${SRF_ROS2_MSG_TARGETS})
 target_compile_options(srf_ros2_bridge PRIVATE -Wall -Wextra)
 if(nav2_msgs_FOUND)
-  # The srf side of NavigateToPose (srf/nav/msgs.hpp and its wire codec) is in srf-nav.
-  if(NOT TARGET srf::nav)
+  # The srf side of NavigateToPose (srf_nav/msgs.hpp and its wire codec) is in srf-nav.
+  if(NOT TARGET srf_nav::srf_nav)
     set(SRF_NAV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-nav" CACHE PATH "srf-nav checkout (fetched from GitHub when missing)")
     srf_add_repo(srf-nav SRF_NAV_DIR srf_nav)
   endif()
-  target_link_libraries(srf_ros2_bridge PUBLIC srf::nav ${nav2_msgs_TARGETS})
+  target_link_libraries(srf_ros2_bridge PUBLIC srf_nav::srf_nav ${nav2_msgs_TARGETS})
   target_compile_definitions(srf_ros2_bridge PUBLIC SRF_ROS2_HAS_NAV2=1)
   message(STATUS "srf_ros2_bridge: nav2_msgs 있음 — NavigateToPose 액션을 잇는다")
 else()

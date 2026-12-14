@@ -26,7 +26,7 @@
 
 #include "convert.hpp"
 #include "srf/bag/mcap.hpp"
-#include "srf/net/topic_codec.hpp"
+#include "srf_engine/net/topic_codec.hpp"
 
 namespace {
 
@@ -40,10 +40,10 @@ struct Converter {
 // SRF 타입 S → ROS 타입 R 한 줄 (ros2_bridge.cpp 의 entry<S, R>() 와 같은 짝)
 template <class S, class R>
 std::pair<std::string, Converter> entry() {
-  return {std::string(srf::msgs::message_type_name<S>()),
+  return {std::string(srf_engine::msgs::message_type_name<S>()),
           Converter{rosidl_generator_traits::name<R>(), [](const void* message) {
                       R out;
-                      srf::ros2::detail::convert(*static_cast<const S*>(message), out);
+                      ros2_bridge_srf::detail::convert(*static_cast<const S*>(message), out);
                       auto cdr = std::make_shared<rclcpp::SerializedMessage>();
                       rclcpp::Serialization<R>().serialize_message(&out, cdr.get());
                       return cdr;
@@ -52,14 +52,14 @@ std::pair<std::string, Converter> entry() {
                       auto publisher = node.create_publisher<R>(topic, qos);
                       return std::function<void(const void*)>([publisher](const void* message) {
                         R out;
-                        srf::ros2::detail::convert(*static_cast<const S*>(message), out);
+                        ros2_bridge_srf::detail::convert(*static_cast<const S*>(message), out);
                         publisher->publish(out);
                       });
                     }}};
 }
 
 const std::map<std::string, Converter>& table() {
-  using namespace srf;
+  using namespace srf_engine;
   static const std::map<std::string, Converter> types{
       entry<msgs::TFMessage, tf2_msgs::msg::TFMessage>(),
       entry<msgs::LaserScan, sensor_msgs::msg::LaserScan>(),
@@ -104,7 +104,7 @@ int play_to_ros2(const std::vector<std::string>& inputs, const std::set<std::str
         const auto& channel = *message.channel;
         if (!filter.empty() && filter.count(channel.topic) == 0) continue;
         const auto found = table().find(channel.type);
-        const auto* codec = srf::net::find_topic_type(channel.type);
+        const auto* codec = srf_engine::net::find_topic_type(channel.type);
         if (found == table().end() || codec == nullptr || channel.message_encoding != "srf") continue;
         const auto decoded = codec->decode(message.data.data(), message.data.size());
         if (!decoded) continue;
@@ -180,7 +180,7 @@ int main(int argc, char** argv) {
       const auto& channel = *message.channel;
       if (!filter.empty() && filter.count(channel.topic) == 0) continue;
       const auto found = table().find(channel.type);
-      const auto* codec = srf::net::find_topic_type(channel.type);
+      const auto* codec = srf_engine::net::find_topic_type(channel.type);
       if (found == table().end() || codec == nullptr || channel.message_encoding != "srf") {
         ++skipped[channel.type];
         continue;
