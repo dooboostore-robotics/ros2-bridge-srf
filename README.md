@@ -46,7 +46,7 @@ cmake --build build -j
 ```
 
 - You can also put it in a colcon workspace ([`package.xml`](package.xml), package name `srf_ros2_bridge`).
-- If `nav2_msgs` is available, the `NavigateToPose` action bridge is built too (`apt install ros-<distro>-nav2-msgs`). Otherwise it builds without actions, and CMake says so.
+- If `nav2_msgs` is available, the `NavigateToPose` action bridge is built too (`apt install ros-<distro>-nav2-msgs`). Its srf side (`srf/nav/msgs.hpp`, the wire codec) comes from [srf-nav](https://github.com/dooboostore-robotics/srf-nav), found next to this repo (`../srf-nav`) or with `-DSRF_NAV_DIR=/path/to/srf-nav`. Otherwise it builds without actions, and CMake says so.
 
 ## Usage
 

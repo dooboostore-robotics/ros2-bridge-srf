@@ -253,9 +253,12 @@ struct Ros2Bridge::Impl {
   }
 
   static const std::unordered_map<std::string, MakeAction>& action_table() {
+#ifdef SRF_ROS2_HAS_NAV2
+    nav::register_codecs();  // the srf side of the action may be another peer (idempotent)
+#endif
     static const std::unordered_map<std::string, MakeAction> types{
 #ifdef SRF_ROS2_HAS_NAV2
-        action_entry<msgs::nav2::NavigateToPoseGoal, msgs::nav2::NavigateToPoseFeedback, msgs::nav2::NavigateToPoseResult,
+        action_entry<nav::NavigateToPoseGoal, nav::NavigateToPoseFeedback, nav::NavigateToPoseResult,
                      nav2_msgs::action::NavigateToPose>("nav2_msgs/NavigateToPose"),
 #endif
     };

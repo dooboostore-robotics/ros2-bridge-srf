@@ -38,7 +38,7 @@ cmake --build build -j
 ./build/srf_ros2_bridge_test
 ```
 
-Install `ros-lyrical-nav2-msgs` to build and test the action bridge too.
+Install `ros-lyrical-nav2-msgs` to build and test the action bridge too; it also needs [srf-nav](https://github.com/dooboostore-robotics/srf-nav) next to this checkout (`../srf-nav`) or `-DSRF_NAV_DIR=/path/to/srf-nav`.
 
 Tests use srf-engine's small test framework (`tests/test_framework.hpp` in srf-engine): write a test with
 `SRF_TEST(name) { ... }` and check with `CHECK(...)`, `CHECK_EQ(...)`, `CHECK_NEAR(...)` and friends. Tests are

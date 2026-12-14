@@ -248,11 +248,11 @@ SRF_TEST(ros2_bridge_services_both_directions) {
 #include <nav2_msgs/action/navigate_to_pose.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
 
-#include "srf/msgs/nav2_msgs.hpp"
+#include "srf/nav/msgs.hpp"
 
 using Nav = nav2_msgs::action::NavigateToPose;
-using SrfNav = srf::ActionServer<srf::msgs::nav2::NavigateToPoseGoal, srf::msgs::nav2::NavigateToPoseFeedback,
-                                 srf::msgs::nav2::NavigateToPoseResult>;
+using SrfNav = srf::ActionServer<srf::nav::NavigateToPoseGoal, srf::nav::NavigateToPoseFeedback,
+                                 srf::nav::NavigateToPoseResult>;
 
 SRF_TEST(ros2_bridge_navigate_action_ros_to_srf) {
   // rviz2의 2D Goal Pose처럼 ROS 액션 클라이언트가 goal을 보내면 SRF 내비게이션이 처리한다.
@@ -261,13 +261,13 @@ SRF_TEST(ros2_bridge_navigate_action_ros_to_srf) {
   std::atomic<double> goal_x{0.0};
   srf::App app = make_app_with(options, [](srf::Context&) { return std::vector<std::unique_ptr<srf::Node>>{}; });
   SrfNav navigator(app.context(), "navigate_to_pose",
-                   [&](srf::ServerGoalHandle<srf::msgs::nav2::NavigateToPoseGoal, srf::msgs::nav2::NavigateToPoseFeedback>& h) {
+                   [&](srf::ServerGoalHandle<srf::nav::NavigateToPoseGoal, srf::nav::NavigateToPoseFeedback>& h) {
                      goal_x = h.goal().pose.pose.position.x;
-                     srf::msgs::nav2::NavigateToPoseFeedback feedback;
+                     srf::nav::NavigateToPoseFeedback feedback;
                      feedback.distance_remaining = 0.5;
                      h.publish_feedback(feedback);
                      std::this_thread::sleep_for(100ms);
-                     srf::msgs::nav2::NavigateToPoseResult result;
+                     srf::nav::NavigateToPoseResult result;
                      result.error_msg = "arrived";
                      return result;
                    });
@@ -318,17 +318,17 @@ SRF_TEST(ros2_bridge_navigate_action_srf_to_ros) {
           handle->succeed(result);
         });
       });
-  srf::ActionClient<srf::msgs::nav2::NavigateToPoseGoal, srf::msgs::nav2::NavigateToPoseFeedback,
-                    srf::msgs::nav2::NavigateToPoseResult>
+  srf::ActionClient<srf::nav::NavigateToPoseGoal, srf::nav::NavigateToPoseFeedback,
+                    srf::nav::NavigateToPoseResult>
       client(app.context(), "ros_navigate");
   std::atomic<double> remaining{-1.0};
-  srf::msgs::nav2::NavigateToPoseGoal goal;
+  srf::nav::NavigateToPoseGoal goal;
   goal.pose.pose.position.x = 3.0;
-  auto handle = client.send_goal(goal, [&](const srf::msgs::nav2::NavigateToPoseFeedback& fb) { remaining = fb.distance_remaining; });
+  auto handle = client.send_goal(goal, [&](const srf::nav::NavigateToPoseFeedback& fb) { remaining = fb.distance_remaining; });
   CHECK(handle->accepted());
   const auto outcome = handle->result(10.0);
   CHECK(outcome.status == srf::GoalStatus::Succeeded);
-  const auto* result = std::any_cast<srf::msgs::nav2::NavigateToPoseResult>(&outcome.result);
+  const auto* result = std::any_cast<srf::nav::NavigateToPoseResult>(&outcome.result);
   CHECK(result != nullptr && result->error_msg.find("ros done x=3") == 0);
   CHECK_NEAR(2.0, remaining.load(), 1e-6);
   client.shutdown();

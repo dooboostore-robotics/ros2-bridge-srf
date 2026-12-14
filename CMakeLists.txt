@@ -47,7 +47,12 @@ target_include_directories(srf_ros2_bridge PUBLIC
 target_link_libraries(srf_ros2_bridge PUBLIC srf::core ${SRF_ROS2_MSG_TARGETS})
 target_compile_options(srf_ros2_bridge PRIVATE -Wall -Wextra)
 if(nav2_msgs_FOUND)
-  target_link_libraries(srf_ros2_bridge PUBLIC ${nav2_msgs_TARGETS})
+  # The srf side of NavigateToPose (srf/nav/msgs.hpp and its wire codec) is in srf-nav.
+  if(NOT TARGET srf::nav)
+    set(SRF_NAV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-nav" CACHE PATH "srf-nav checkout")
+    add_subdirectory(${SRF_NAV_DIR} srf_nav)
+  endif()
+  target_link_libraries(srf_ros2_bridge PUBLIC srf::nav ${nav2_msgs_TARGETS})
   target_compile_definitions(srf_ros2_bridge PUBLIC SRF_ROS2_HAS_NAV2=1)
   message(STATUS "srf_ros2_bridge: nav2_msgs 있음 — NavigateToPose 액션을 잇는다")
 else()

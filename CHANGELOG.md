@@ -14,3 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - NavigateToPose action bridge when `nav2_msgs` is available.
 - `srf_bag_to_ros2`: converts srf bags (MCAP, srf encoding) to ROS 2 bags when `rosbag2_cpp` is available.
 - Tests (`srf_ros2_bridge_test`).
+
+### Changed
+
+- The NavigateToPose bridge takes its srf types from [srf-nav](https://github.com/dooboostore-robotics/srf-nav) (`srf/nav/msgs.hpp`, namespace `srf::nav`; they used to be `srf/msgs/nav2_msgs.hpp` in srf-engine) and registers srf-nav's wire codecs, so the srf side of the action can be on another peer. With `nav2_msgs` found, CMake adds srf-nav (`SRF_NAV_DIR`, default `../srf-nav`).
