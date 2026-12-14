@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(srf_ros2_bridge LANGUAGES CXX)
+project(srf_ros2_bridge VERSION 0.0.1 LANGUAGES CXX)
 
 # SRF와 ROS 2를 잇는 브리지. srf 최상위 빌드에는 들어가지 않는다 (ROS가 있는 환경에서만 이 패키지를 빌드한다).
 set(CMAKE_CXX_STANDARD 20)
