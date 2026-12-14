@@ -23,7 +23,7 @@ struct TopicRoute {
   std::string topic;  // SRF 토픽 이름 (예: "scan")
   std::string type;   // SRF 메시지 이름 (예: "sensor_msgs/LaserScan")
   Direction direction = Direction::SrfToRos;
-  QoS qos = QOS_DEFAULT;  // 양쪽에 같은 기록 깊이(KEEP_LAST/KEEP_ALL)와 durability를 쓴다
+  srf_engine::QoS qos = srf_engine::QOS_DEFAULT;  // 양쪽에 같은 기록 깊이(KEEP_LAST/KEEP_ALL)와 durability를 쓴다
   Reliability reliability = Reliability::Reliable;
   std::string ros_topic;  // 비우면 ros_namespace + "/" + topic
 };
@@ -73,7 +73,7 @@ class Ros2Bridge final : public srf_engine::Extension {
   Ros2Bridge(const Ros2Bridge&) = delete;
   Ros2Bridge& operator=(const Ros2Bridge&) = delete;
 
-  void start(Context& context) override;
+  void start(srf_engine::Context& context) override;
   void shutdown() override;
 
   // 변환할 수 있는 SRF 메시지 이름 (TopicRoute::type에 쓸 수 있는 값).

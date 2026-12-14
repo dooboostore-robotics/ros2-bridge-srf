@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Header, namespace and CMake target renamed to `ros2_bridge_srf`: `ros2_bridge_srf/ros2_bridge.hpp`, `ros2_bridge_srf::` and `ros2_bridge_srf::ros2_bridge_srf` (were `srf/bridges/ros2/`, `srf::ros2`, `srf::ros2_bridge`); the ROS package and executables keep their names. Engine types are `srf_engine::` (ROS-style: repo name = include folder = namespace = CMake target). Wire, topic, service and action names are unchanged.
 - One-step build: srf-engine, srf-nav and srf are fetched from GitHub when they are not next to the repo (`SRF_GIT_TAG`).
 
 ### Added

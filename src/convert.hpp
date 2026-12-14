@@ -57,22 +57,22 @@ inline double from_ros_time(const builtin_interfaces::msg::Time& time) {
 }
 
 // ---- 원소 변환 선언 (정의는 아래) ----
-void convert(const msgs::Header& in, std_msgs::msg::Header& out);
-void convert(const std_msgs::msg::Header& in, msgs::Header& out);
-void convert(const msgs::Vector3& in, rm::Vector3& out);
-void convert(const rm::Vector3& in, msgs::Vector3& out);
-void convert(const msgs::Point& in, rm::Point& out);
-void convert(const rm::Point& in, msgs::Point& out);
-void convert(const msgs::Quaternion& in, rm::Quaternion& out);
-void convert(const rm::Quaternion& in, msgs::Quaternion& out);
-void convert(const msgs::Pose& in, rm::Pose& out);
-void convert(const rm::Pose& in, msgs::Pose& out);
-void convert(const msgs::Twist& in, rm::Twist& out);
-void convert(const rm::Twist& in, msgs::Twist& out);
-void convert(const msgs::TransformStamped& in, rm::TransformStamped& out);
-void convert(const rm::TransformStamped& in, msgs::TransformStamped& out);
-void convert(const msgs::PoseStamped& in, rm::PoseStamped& out);
-void convert(const rm::PoseStamped& in, msgs::PoseStamped& out);
+void convert(const srf_engine::msgs::Header& in, std_msgs::msg::Header& out);
+void convert(const std_msgs::msg::Header& in, srf_engine::msgs::Header& out);
+void convert(const srf_engine::msgs::Vector3& in, rm::Vector3& out);
+void convert(const rm::Vector3& in, srf_engine::msgs::Vector3& out);
+void convert(const srf_engine::msgs::Point& in, rm::Point& out);
+void convert(const rm::Point& in, srf_engine::msgs::Point& out);
+void convert(const srf_engine::msgs::Quaternion& in, rm::Quaternion& out);
+void convert(const rm::Quaternion& in, srf_engine::msgs::Quaternion& out);
+void convert(const srf_engine::msgs::Pose& in, rm::Pose& out);
+void convert(const rm::Pose& in, srf_engine::msgs::Pose& out);
+void convert(const srf_engine::msgs::Twist& in, rm::Twist& out);
+void convert(const rm::Twist& in, srf_engine::msgs::Twist& out);
+void convert(const srf_engine::msgs::TransformStamped& in, rm::TransformStamped& out);
+void convert(const rm::TransformStamped& in, srf_engine::msgs::TransformStamped& out);
+void convert(const srf_engine::msgs::PoseStamped& in, rm::PoseStamped& out);
+void convert(const rm::PoseStamped& in, srf_engine::msgs::PoseStamped& out);
 
 // 같은 타입(숫자, 문자열, 고정 배열)은 그대로 복사한다.
 template <class T>
@@ -91,75 +91,75 @@ void convert(const std::vector<A>& in, std::vector<B>& out) {
 }
 
 // ---- 정의 ----
-inline void convert(const msgs::Header& in, std_msgs::msg::Header& out) {
+inline void convert(const srf_engine::msgs::Header& in, std_msgs::msg::Header& out) {
   out.stamp = to_ros_time(in.stamp);
   out.frame_id = in.frame_id;
 }
-inline void convert(const std_msgs::msg::Header& in, msgs::Header& out) {
+inline void convert(const std_msgs::msg::Header& in, srf_engine::msgs::Header& out) {
   out.stamp = from_ros_time(in.stamp);
   out.frame_id = in.frame_id;
 }
-inline void convert(const msgs::Vector3& in, rm::Vector3& out) {
+inline void convert(const srf_engine::msgs::Vector3& in, rm::Vector3& out) {
   out.x = in.x;
   out.y = in.y;
   out.z = in.z;
 }
-inline void convert(const rm::Vector3& in, msgs::Vector3& out) { out = {in.x, in.y, in.z}; }
-inline void convert(const msgs::Point& in, rm::Point& out) {
+inline void convert(const rm::Vector3& in, srf_engine::msgs::Vector3& out) { out = {in.x, in.y, in.z}; }
+inline void convert(const srf_engine::msgs::Point& in, rm::Point& out) {
   out.x = in.x;
   out.y = in.y;
   out.z = in.z;
 }
-inline void convert(const rm::Point& in, msgs::Point& out) { out = {in.x, in.y, in.z}; }
-inline void convert(const msgs::Quaternion& in, rm::Quaternion& out) {
+inline void convert(const rm::Point& in, srf_engine::msgs::Point& out) { out = {in.x, in.y, in.z}; }
+inline void convert(const srf_engine::msgs::Quaternion& in, rm::Quaternion& out) {
   out.x = in.x;
   out.y = in.y;
   out.z = in.z;
   out.w = in.w;
 }
-inline void convert(const rm::Quaternion& in, msgs::Quaternion& out) { out = {in.x, in.y, in.z, in.w}; }
-inline void convert(const msgs::Pose& in, rm::Pose& out) {
+inline void convert(const rm::Quaternion& in, srf_engine::msgs::Quaternion& out) { out = {in.x, in.y, in.z, in.w}; }
+inline void convert(const srf_engine::msgs::Pose& in, rm::Pose& out) {
   convert(in.position, out.position);
   convert(in.orientation, out.orientation);
 }
-inline void convert(const rm::Pose& in, msgs::Pose& out) {
+inline void convert(const rm::Pose& in, srf_engine::msgs::Pose& out) {
   convert(in.position, out.position);
   convert(in.orientation, out.orientation);
 }
-inline void convert(const msgs::Twist& in, rm::Twist& out) {
+inline void convert(const srf_engine::msgs::Twist& in, rm::Twist& out) {
   convert(in.linear, out.linear);
   convert(in.angular, out.angular);
 }
-inline void convert(const rm::Twist& in, msgs::Twist& out) {
+inline void convert(const rm::Twist& in, srf_engine::msgs::Twist& out) {
   convert(in.linear, out.linear);
   convert(in.angular, out.angular);
 }
-inline void convert(const msgs::TransformStamped& in, rm::TransformStamped& out) {
+inline void convert(const srf_engine::msgs::TransformStamped& in, rm::TransformStamped& out) {
   convert(in.header, out.header);
   out.child_frame_id = in.child_frame_id;
   convert(in.transform.translation, out.transform.translation);
   convert(in.transform.rotation, out.transform.rotation);
 }
-inline void convert(const rm::TransformStamped& in, msgs::TransformStamped& out) {
+inline void convert(const rm::TransformStamped& in, srf_engine::msgs::TransformStamped& out) {
   convert(in.header, out.header);
   out.child_frame_id = in.child_frame_id;
   convert(in.transform.translation, out.transform.translation);
   convert(in.transform.rotation, out.transform.rotation);
 }
-inline void convert(const msgs::PoseStamped& in, rm::PoseStamped& out) {
+inline void convert(const srf_engine::msgs::PoseStamped& in, rm::PoseStamped& out) {
   convert(in.header, out.header);
   convert(in.pose, out.pose);
 }
-inline void convert(const rm::PoseStamped& in, msgs::PoseStamped& out) {
+inline void convert(const rm::PoseStamped& in, srf_engine::msgs::PoseStamped& out) {
   convert(in.header, out.header);
   convert(in.pose, out.pose);
 }
 
 // ---- 토픽 메시지 ----
-inline void convert(const msgs::TFMessage& in, tf2_msgs::msg::TFMessage& out) { convert(in.transforms, out.transforms); }
-inline void convert(const tf2_msgs::msg::TFMessage& in, msgs::TFMessage& out) { convert(in.transforms, out.transforms); }
+inline void convert(const srf_engine::msgs::TFMessage& in, tf2_msgs::msg::TFMessage& out) { convert(in.transforms, out.transforms); }
+inline void convert(const tf2_msgs::msg::TFMessage& in, srf_engine::msgs::TFMessage& out) { convert(in.transforms, out.transforms); }
 
-inline void convert(const msgs::LaserScan& in, sensor_msgs::msg::LaserScan& out) {
+inline void convert(const srf_engine::msgs::LaserScan& in, sensor_msgs::msg::LaserScan& out) {
   convert(in.header, out.header);
   out.angle_min = static_cast<float>(in.angle_min);
   out.angle_max = static_cast<float>(in.angle_max);
@@ -169,7 +169,7 @@ inline void convert(const msgs::LaserScan& in, sensor_msgs::msg::LaserScan& out)
   out.ranges = in.ranges;
   out.intensities = in.intensities;
 }
-inline void convert(const sensor_msgs::msg::LaserScan& in, msgs::LaserScan& out) {
+inline void convert(const sensor_msgs::msg::LaserScan& in, srf_engine::msgs::LaserScan& out) {
   convert(in.header, out.header);
   out.angle_min = in.angle_min;
   out.angle_max = in.angle_max;
@@ -180,7 +180,7 @@ inline void convert(const sensor_msgs::msg::LaserScan& in, msgs::LaserScan& out)
   out.intensities = in.intensities;
 }
 
-inline void convert(const msgs::Odometry& in, nav_msgs::msg::Odometry& out) {
+inline void convert(const srf_engine::msgs::Odometry& in, nav_msgs::msg::Odometry& out) {
   convert(in.header, out.header);
   out.child_frame_id = in.child_frame_id;
   convert(in.pose.pose, out.pose.pose);
@@ -188,7 +188,7 @@ inline void convert(const msgs::Odometry& in, nav_msgs::msg::Odometry& out) {
   convert(in.twist.twist, out.twist.twist);
   out.twist.covariance = in.twist.covariance;
 }
-inline void convert(const nav_msgs::msg::Odometry& in, msgs::Odometry& out) {
+inline void convert(const nav_msgs::msg::Odometry& in, srf_engine::msgs::Odometry& out) {
   convert(in.header, out.header);
   out.child_frame_id = in.child_frame_id;
   convert(in.pose.pose, out.pose.pose);
@@ -197,7 +197,7 @@ inline void convert(const nav_msgs::msg::Odometry& in, msgs::Odometry& out) {
   out.twist.covariance = in.twist.covariance;
 }
 
-inline void convert(const msgs::Imu& in, sensor_msgs::msg::Imu& out) {
+inline void convert(const srf_engine::msgs::Imu& in, sensor_msgs::msg::Imu& out) {
   convert(in.header, out.header);
   convert(in.orientation, out.orientation);
   out.orientation_covariance = in.orientation_covariance;
@@ -206,7 +206,7 @@ inline void convert(const msgs::Imu& in, sensor_msgs::msg::Imu& out) {
   convert(in.linear_acceleration, out.linear_acceleration);
   out.linear_acceleration_covariance = in.linear_acceleration_covariance;
 }
-inline void convert(const sensor_msgs::msg::Imu& in, msgs::Imu& out) {
+inline void convert(const sensor_msgs::msg::Imu& in, srf_engine::msgs::Imu& out) {
   convert(in.header, out.header);
   convert(in.orientation, out.orientation);
   out.orientation_covariance = in.orientation_covariance;
@@ -216,14 +216,14 @@ inline void convert(const sensor_msgs::msg::Imu& in, msgs::Imu& out) {
   out.linear_acceleration_covariance = in.linear_acceleration_covariance;
 }
 
-inline void convert(const msgs::JointState& in, sensor_msgs::msg::JointState& out) {
+inline void convert(const srf_engine::msgs::JointState& in, sensor_msgs::msg::JointState& out) {
   convert(in.header, out.header);
   out.name = in.name;
   out.position = in.position;
   out.velocity = in.velocity;
   out.effort = in.effort;
 }
-inline void convert(const sensor_msgs::msg::JointState& in, msgs::JointState& out) {
+inline void convert(const sensor_msgs::msg::JointState& in, srf_engine::msgs::JointState& out) {
   convert(in.header, out.header);
   out.name = in.name;
   out.position = in.position;
@@ -231,7 +231,7 @@ inline void convert(const sensor_msgs::msg::JointState& in, msgs::JointState& ou
   out.effort = in.effort;
 }
 
-inline void convert(const msgs::OccupancyGrid& in, nav_msgs::msg::OccupancyGrid& out) {
+inline void convert(const srf_engine::msgs::OccupancyGrid& in, nav_msgs::msg::OccupancyGrid& out) {
   convert(in.header, out.header);
   out.info.map_load_time = to_ros_time(in.info.map_load_time);
   out.info.resolution = static_cast<float>(in.info.resolution);
@@ -240,7 +240,7 @@ inline void convert(const msgs::OccupancyGrid& in, nav_msgs::msg::OccupancyGrid&
   convert(in.info.origin, out.info.origin);
   out.data = in.data;
 }
-inline void convert(const nav_msgs::msg::OccupancyGrid& in, msgs::OccupancyGrid& out) {
+inline void convert(const nav_msgs::msg::OccupancyGrid& in, srf_engine::msgs::OccupancyGrid& out) {
   convert(in.header, out.header);
   out.info.map_load_time = from_ros_time(in.info.map_load_time);
   out.info.resolution = in.info.resolution;
@@ -250,49 +250,49 @@ inline void convert(const nav_msgs::msg::OccupancyGrid& in, msgs::OccupancyGrid&
   out.data = in.data;
 }
 
-inline void convert(const msgs::Path& in, nav_msgs::msg::Path& out) {
+inline void convert(const srf_engine::msgs::Path& in, nav_msgs::msg::Path& out) {
   convert(in.header, out.header);
   convert(in.poses, out.poses);
 }
-inline void convert(const nav_msgs::msg::Path& in, msgs::Path& out) {
+inline void convert(const nav_msgs::msg::Path& in, srf_engine::msgs::Path& out) {
   convert(in.header, out.header);
   convert(in.poses, out.poses);
 }
 
-inline void convert(const msgs::PoseWithCovarianceStamped& in, rm::PoseWithCovarianceStamped& out) {
+inline void convert(const srf_engine::msgs::PoseWithCovarianceStamped& in, rm::PoseWithCovarianceStamped& out) {
   convert(in.header, out.header);
   convert(in.pose.pose, out.pose.pose);
   out.pose.covariance = in.pose.covariance;
 }
-inline void convert(const rm::PoseWithCovarianceStamped& in, msgs::PoseWithCovarianceStamped& out) {
+inline void convert(const rm::PoseWithCovarianceStamped& in, srf_engine::msgs::PoseWithCovarianceStamped& out) {
   convert(in.header, out.header);
   convert(in.pose.pose, out.pose.pose);
   out.pose.covariance = in.pose.covariance;
 }
 
-inline void convert(const msgs::String& in, std_msgs::msg::String& out) { out.data = in.data; }
-inline void convert(const std_msgs::msg::String& in, msgs::String& out) { out.data = in.data; }
-inline void convert(const msgs::Bool& in, std_msgs::msg::Bool& out) { out.data = in.data; }
-inline void convert(const std_msgs::msg::Bool& in, msgs::Bool& out) { out.data = in.data; }
+inline void convert(const srf_engine::msgs::String& in, std_msgs::msg::String& out) { out.data = in.data; }
+inline void convert(const std_msgs::msg::String& in, srf_engine::msgs::String& out) { out.data = in.data; }
+inline void convert(const srf_engine::msgs::Bool& in, std_msgs::msg::Bool& out) { out.data = in.data; }
+inline void convert(const std_msgs::msg::Bool& in, srf_engine::msgs::Bool& out) { out.data = in.data; }
 
 // ---- 서비스 ----
-inline void convert(const std_srvs::srv::SetBool::Request& in, msgs::SetBoolRequest& out) { out.data = in.data; }
-inline void convert(const msgs::SetBoolRequest& in, std_srvs::srv::SetBool::Request& out) { out.data = in.data; }
-inline void convert(const msgs::SetBoolResponse& in, std_srvs::srv::SetBool::Response& out) {
+inline void convert(const std_srvs::srv::SetBool::Request& in, srf_engine::msgs::SetBoolRequest& out) { out.data = in.data; }
+inline void convert(const srf_engine::msgs::SetBoolRequest& in, std_srvs::srv::SetBool::Request& out) { out.data = in.data; }
+inline void convert(const srf_engine::msgs::SetBoolResponse& in, std_srvs::srv::SetBool::Response& out) {
   out.success = in.success;
   out.message = in.message;
 }
-inline void convert(const std_srvs::srv::SetBool::Response& in, msgs::SetBoolResponse& out) {
+inline void convert(const std_srvs::srv::SetBool::Response& in, srf_engine::msgs::SetBoolResponse& out) {
   out.success = in.success;
   out.message = in.message;
 }
-inline void convert(const std_srvs::srv::Trigger::Request&, msgs::TriggerRequest&) {}
-inline void convert(const msgs::TriggerRequest&, std_srvs::srv::Trigger::Request&) {}
-inline void convert(const msgs::TriggerResponse& in, std_srvs::srv::Trigger::Response& out) {
+inline void convert(const std_srvs::srv::Trigger::Request&, srf_engine::msgs::TriggerRequest&) {}
+inline void convert(const srf_engine::msgs::TriggerRequest&, std_srvs::srv::Trigger::Request&) {}
+inline void convert(const srf_engine::msgs::TriggerResponse& in, std_srvs::srv::Trigger::Response& out) {
   out.success = in.success;
   out.message = in.message;
 }
-inline void convert(const std_srvs::srv::Trigger::Response& in, msgs::TriggerResponse& out) {
+inline void convert(const std_srvs::srv::Trigger::Response& in, srf_engine::msgs::TriggerResponse& out) {
   out.success = in.success;
   out.message = in.message;
 }

@@ -17,7 +17,7 @@ Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Getting the code
 
-This repository needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine) (`srf::core`).
+This repository needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine) (`srf_engine::srf_engine`).
 CMake looks for it next to this checkout (`../srf-engine`); pass `-DSRF_ENGINE_DIR=/path/to/srf-engine`
 to use another location.
 
@@ -34,7 +34,7 @@ Requirements: A ROS 2 Lyrical environment (`ament_cmake`, `rclcpp`, `rclcpp_acti
 ```bash
 source /opt/ros/lyrical/setup.bash
 cmake -S . -B build -DBUILD_TESTING=ON
-cmake --build build -j
+cmake --build build -j 4
 ./build/srf_ros2_bridge_test
 ```
 

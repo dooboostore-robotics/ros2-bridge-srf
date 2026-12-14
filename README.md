@@ -2,7 +2,7 @@
 
 > **In one line**: a bridge that connects SRF topics, services and actions to ROS 2. The SRF engine knows nothing about ROS; the ROS 2 libraries only end up in programs that link this package.
 
-The [srf engine](https://github.com/dooboostore-robotics/srf-engine) **knows nothing** about other middleware. To connect to another world you attach a *bridge* that links that world's libraries — only when you use it, so its dependencies stay out of every other build. This repo is the ROS 2 bridge (ROS package `srf_ros2_bridge`): use it in-app as an `srf::Extension`, or run it as a standalone process next to a ROS-free robot. Part of the [srf family](https://github.com/dooboostore-robotics/srf#readme).
+The [srf engine](https://github.com/dooboostore-robotics/srf-engine) **knows nothing** about other middleware. To connect to another world you attach a *bridge* that links that world's libraries — only when you use it, so its dependencies stay out of every other build. This repo is the ROS 2 bridge (ROS package `srf_ros2_bridge`): use it in-app as an `srf_engine::Extension`, or run it as a standalone process next to a ROS-free robot. Part of the [srf family](https://github.com/dooboostore-robotics/srf#readme).
 
 ## When to use it
 
@@ -18,7 +18,7 @@ Things that don't need ROS 2 (viewing, recording, control) are covered by SRF's 
 flowchart LR
   subgraph A["① Inside the app (one process)"]
     direction LR
-    N1["SRF nodes"] -- "topics (one copy)" --> X1["Ros2Bridge<br/>(srf::Extension)"]
+    N1["SRF nodes"] -- "topics (one copy)" --> X1["Ros2Bridge<br/>(srf_engine::Extension)"]
   end
   subgraph B["② Standalone process (PC)"]
     direction LR
@@ -31,7 +31,7 @@ flowchart LR
 
 | Mode | When | Cost |
 |---|---|---|
-| **Inside the app** `srf::App(..., srf::extensions(std::make_unique<Ros2Bridge>()))` | When one process is enough | No serialization or TCP; one copy for message conversion |
+| **Inside the app** `srf_engine::App(..., srf_engine::extensions(std::make_unique<Ros2Bridge>()))` | When one process is enough | No serialization or TCP; one copy for message conversion |
 | **Standalone process** `srf_ros2_bridge_node --robot HOST:PORT` | When you want the robot ROS-free and connect only on the PC | One extra PeerNetwork hop (loopback ~0.1 ms) |
 
 ## Getting started
@@ -106,7 +106,7 @@ The standalone bridge comes up as the ROS 2 node `/srf_bridge` and offers the [d
 
 ### 7. Use it in your project
 
-Inside an SRF app (mode ① below), add this repo next to srf-engine and link `srf::ros2_bridge` — in a CMake project that already has ROS 2 sourced:
+Inside an SRF app (mode ① below), add this repo next to srf-engine and link `ros2_bridge_srf::ros2_bridge_srf` — in a CMake project that already has ROS 2 sourced:
 
 ```cmake
 cmake_minimum_required(VERSION 3.25)
@@ -118,7 +118,7 @@ FetchContent_Declare(srf_ros2_bridge GIT_REPOSITORY https://github.com/dooboosto
 FetchContent_MakeAvailable(srf_ros2_bridge)
 
 add_executable(my_robot main.cpp)
-target_link_libraries(my_robot PRIVATE srf::ros2_bridge)
+target_link_libraries(my_robot PRIVATE ros2_bridge_srf::ros2_bridge_srf)
 ```
 
 Or as git submodules under `libs/` (what [srf-examples](https://github.com/dooboostore-robotics/srf-examples) does with `-D<APP>_WITH_ROS2=ON`), engine first:
@@ -131,7 +131,7 @@ git submodule add https://github.com/dooboostore-robotics/ros2-bridge-srf.git li
 ```cmake
 add_subdirectory(libs/srf-engine)
 add_subdirectory(libs/ros2-bridge-srf)
-target_link_libraries(my_robot PRIVATE srf::ros2_bridge)
+target_link_libraries(my_robot PRIVATE ros2_bridge_srf::ros2_bridge_srf)
 ```
 
 `GIT_TAG main` follows the latest commit; pin a commit hash for reproducible builds.
@@ -150,17 +150,17 @@ target_link_libraries(my_robot PRIVATE srf::ros2_bridge)
 ### ① Inside the app
 
 ```cpp
-#include "srf/app.hpp"
-#include "srf/bridges/ros2/ros2_bridge.hpp"
+#include "srf_engine/app.hpp"
+#include "ros2_bridge_srf/ros2_bridge.hpp"
 
-srf::ros2::Ros2BridgeOptions bridge;
+ros2_bridge_srf::Ros2BridgeOptions bridge;
 bridge.ros_namespace = "/pak";          // ROS-side names: /pak/scan, /pak/odom ...
 
-srf::App app(create_nodes, options, srf::extensions(std::make_unique<srf::ros2::Ros2Bridge>(bridge)));
+srf_engine::App app(create_nodes, options, srf_engine::extensions(std::make_unique<ros2_bridge_srf::Ros2Bridge>(bridge)));
 ```
 
 ```cmake
-target_link_libraries(my_app PRIVATE srf::ros2_bridge)   # add_subdirectory(../ros2-bridge-srf ros2_bridge_build) or colcon
+target_link_libraries(my_app PRIVATE ros2_bridge_srf::ros2_bridge_srf)   # add_subdirectory(../ros2-bridge-srf ros2_bridge_build) or colcon
 ```
 
 - The bridge starts before the nodes, so latched topics that nodes publish during construction (`map`, `tf_static`) also reach ROS.
@@ -200,7 +200,7 @@ ros2 topic echo /pak/scan --qos-reliability best_effort
 Change the list with `Ros2BridgeOptions::topics`. Convertible types are listed by `Ros2Bridge::supported_types()` (the types above + `nav_msgs/Path`, `geometry_msgs/PoseStamped`, `geometry_msgs/PoseWithCovarianceStamped`, `std_msgs/String`, `std_msgs/Bool`). An unsupported type throws immediately in `start()`.
 
 ```cpp
-bridge.topics.push_back({"goal_pose", "geometry_msgs/PoseStamped", srf::ros2::Direction::RosToSrf, srf::QOS_DEFAULT});
+bridge.topics.push_back({"goal_pose", "geometry_msgs/PoseStamped", ros2_bridge_srf::Direction::RosToSrf, srf_engine::QOS_DEFAULT});
 ```
 
 `TopicRoute` fields: `topic` (SRF name) · `type` · `direction` (`SrfToRos` / `RosToSrf` / `Both`) · `qos` · `reliability` (`Reliable` / `BestEffort`) · `ros_topic` (empty = `ros_namespace + "/" + topic`).
@@ -208,13 +208,13 @@ bridge.topics.push_back({"goal_pose", "geometry_msgs/PoseStamped", srf::ros2::Di
 ### Services and actions
 
 ```cpp
-srf::ros2::Ros2BridgeOptions bridge;
+ros2_bridge_srf::Ros2BridgeOptions bridge;
 bridge.services = {
-    {"enable", "std_srvs/SetBool", srf::ros2::Direction::RosToSrf},   // ROS calls → SRF service
-    {"reset_map", "std_srvs/Trigger", srf::ros2::Direction::SrfToRos}, // SRF calls → ROS service
+    {"enable", "std_srvs/SetBool", ros2_bridge_srf::Direction::RosToSrf},   // ROS calls → SRF service
+    {"reset_map", "std_srvs/Trigger", ros2_bridge_srf::Direction::SrfToRos}, // SRF calls → ROS service
 };
 bridge.actions = {
-    {"navigate_to_pose", "nav2_msgs/NavigateToPose", srf::ros2::Direction::RosToSrf},  // rviz2 2D Goal Pose → SRF navigation
+    {"navigate_to_pose", "nav2_msgs/NavigateToPose", ros2_bridge_srf::Direction::RosToSrf},  // rviz2 2D Goal Pose → SRF navigation
 };
 ```
 
@@ -265,8 +265,8 @@ sequenceDiagram
 
 ## Source locations
 
-- [`CMakeLists.txt`](CMakeLists.txt) · [`package.xml`](package.xml) — targets `srf::ros2_bridge`, `srf_ros2_bridge_node`, `srf_bag_to_ros2`, `srf_ros2_bridge_test`
-- [`include/srf/bridges/ros2/ros2_bridge.hpp`](include/srf/bridges/ros2/ros2_bridge.hpp) — option and route definitions (no rclcpp)
+- [`CMakeLists.txt`](CMakeLists.txt) · [`package.xml`](package.xml) — targets `ros2_bridge_srf::ros2_bridge_srf`, `srf_ros2_bridge_node`, `srf_bag_to_ros2`, `srf_ros2_bridge_test`
+- [`include/ros2_bridge_srf/ros2_bridge.hpp`](include/ros2_bridge_srf/ros2_bridge.hpp) — option and route definitions (no rclcpp)
 - [`src/ros2_bridge.cpp`](src/ros2_bridge.cpp) — conversion table, topic/service/action wiring
 - [`src/convert.hpp`](src/convert.hpp) — SRF ↔ ROS message conversion
 - [`src/bridge_node.cpp`](src/bridge_node.cpp) — `srf_ros2_bridge_node`

@@ -94,7 +94,7 @@ struct Ros2Bridge::Impl {
   static std::pair<std::string, MakeService> service_entry(std::string type) {
     return {std::move(type), [](Impl& self, const ServiceRoute& route, const std::string& ros_name) {
               ServiceLink link;
-              Context& context = *self.context;
+              srf_engine::Context& context = *self.context;
               const auto wait = self.timeout();
               if (route.direction == Direction::RosToSrf) {
                 link.ros_service = self.node->create_service<Srv>(
@@ -137,8 +137,8 @@ struct Ros2Bridge::Impl {
 
   static const std::unordered_map<std::string, MakeService>& service_table() {
     static const std::unordered_map<std::string, MakeService> types{
-        service_entry<msgs::SetBoolRequest, msgs::SetBoolResponse, std_srvs::srv::SetBool>("std_srvs/SetBool"),
-        service_entry<msgs::TriggerRequest, msgs::TriggerResponse, std_srvs::srv::Trigger>("std_srvs/Trigger"),
+        service_entry<srf_engine::msgs::SetBoolRequest, srf_engine::msgs::SetBoolResponse, std_srvs::srv::SetBool>("std_srvs/SetBool"),
+        service_entry<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse, std_srvs::srv::Trigger>("std_srvs/Trigger"),
     };
     return types;
   }
@@ -147,7 +147,7 @@ struct Ros2Bridge::Impl {
   template <class SGoal, class SFeedback, class SResult, class A>
   static std::pair<std::string, MakeAction> action_entry(std::string type) {
     return {std::move(type), [](Impl& self, const ActionRoute& route, const std::string& ros_name) -> std::shared_ptr<void> {
-              Context& context = *self.context;
+              srf_engine::Context& context = *self.context;
               const auto wait = self.timeout();
               if (route.direction == Direction::RosToSrf) {
                 using Handle = rclcpp_action::ServerGoalHandle<A>;
@@ -285,10 +285,10 @@ struct Ros2Bridge::Impl {
   // SRF 메시지 S ↔ ROS 메시지 R 한 쌍 = 표 한 줄.
   template <class S, class R>
   static std::pair<std::string, MakeLink> entry() {
-    return {std::string(msgs::message_type_name<S>()), [](Impl& self, const TopicRoute& route, const std::string& ros_topic) {
+    return {std::string(srf_engine::msgs::message_type_name<S>()), [](Impl& self, const TopicRoute& route, const std::string& ros_topic) {
               Link link;
               const rclcpp::QoS qos = to_ros_qos(route);
-              Context& context = *self.context;
+              srf_engine::Context& context = *self.context;
               if (route.direction != Direction::RosToSrf) {
                 auto publisher = self.node->create_publisher<R>(ros_topic, qos);
                 link.ros_publisher = publisher;
@@ -310,7 +310,7 @@ struct Ros2Bridge::Impl {
               if (route.direction != Direction::SrfToRos) {
                 std::shared_ptr<rclcpp::PublisherBase> own_publisher = link.ros_publisher;
                 const std::string srf_topic = route.topic;
-                const QoS srf_qos = route.qos;
+                const srf_engine::QoS srf_qos = route.qos;
                 link.ros_subscription = self.node->create_subscription<R>(
                     ros_topic, qos,
                     [&self, &context, own_publisher, srf_topic, srf_qos](const R& message,
@@ -331,18 +331,18 @@ struct Ros2Bridge::Impl {
 
   static const std::unordered_map<std::string, MakeLink>& table() {
     static const std::unordered_map<std::string, MakeLink> types{
-        entry<msgs::TFMessage, tf2_msgs::msg::TFMessage>(),
-        entry<msgs::LaserScan, sensor_msgs::msg::LaserScan>(),
-        entry<msgs::Odometry, nav_msgs::msg::Odometry>(),
-        entry<msgs::Imu, sensor_msgs::msg::Imu>(),
-        entry<msgs::JointState, sensor_msgs::msg::JointState>(),
-        entry<msgs::OccupancyGrid, nav_msgs::msg::OccupancyGrid>(),
-        entry<msgs::Twist, geometry_msgs::msg::Twist>(),
-        entry<msgs::Path, nav_msgs::msg::Path>(),
-        entry<msgs::PoseStamped, geometry_msgs::msg::PoseStamped>(),
-        entry<msgs::PoseWithCovarianceStamped, geometry_msgs::msg::PoseWithCovarianceStamped>(),
-        entry<msgs::String, std_msgs::msg::String>(),
-        entry<msgs::Bool, std_msgs::msg::Bool>(),
+        entry<srf_engine::msgs::TFMessage, tf2_msgs::msg::TFMessage>(),
+        entry<srf_engine::msgs::LaserScan, sensor_msgs::msg::LaserScan>(),
+        entry<srf_engine::msgs::Odometry, nav_msgs::msg::Odometry>(),
+        entry<srf_engine::msgs::Imu, sensor_msgs::msg::Imu>(),
+        entry<srf_engine::msgs::JointState, sensor_msgs::msg::JointState>(),
+        entry<srf_engine::msgs::OccupancyGrid, nav_msgs::msg::OccupancyGrid>(),
+        entry<srf_engine::msgs::Twist, geometry_msgs::msg::Twist>(),
+        entry<srf_engine::msgs::Path, nav_msgs::msg::Path>(),
+        entry<srf_engine::msgs::PoseStamped, geometry_msgs::msg::PoseStamped>(),
+        entry<srf_engine::msgs::PoseWithCovarianceStamped, geometry_msgs::msg::PoseWithCovarianceStamped>(),
+        entry<srf_engine::msgs::String, std_msgs::msg::String>(),
+        entry<srf_engine::msgs::Bool, std_msgs::msg::Bool>(),
     };
     return types;
   }
@@ -361,7 +361,7 @@ struct Ros2Bridge::Impl {
     return prefix + "/" + route.topic;
   }
 
-  void start(Context& context_value) {
+  void start(srf_engine::Context& context_value) {
     context = &context_value;
     // 경로를 먼저 검사해 ROS를 건드리기 전에 설정 오류를 알린다.
     for (const auto& route : options.topics) {
@@ -447,7 +447,7 @@ struct Ros2Bridge::Impl {
   }
 
   Ros2BridgeOptions options;
-  Context* context = nullptr;
+  srf_engine::Context* context = nullptr;
   OwnMessages own;
   rclcpp::Node::SharedPtr node;
   std::shared_ptr<rclcpp::Executor> executor;
@@ -464,15 +464,15 @@ struct Ros2Bridge::Impl {
 
 std::vector<TopicRoute> default_topics() {
   return {
-      {"tf", "tf2_msgs/TFMessage", Direction::Both, QOS_TF, Reliability::Reliable, {}},
-      {"tf_static", "tf2_msgs/TFMessage", Direction::Both, QOS_TF_STATIC, Reliability::Reliable, {}},
-      {"scan", "sensor_msgs/LaserScan", Direction::SrfToRos, QOS_SENSOR_DATA, Reliability::BestEffort, {}},
-      {"odom", "nav_msgs/Odometry", Direction::SrfToRos, QOS_DEFAULT, Reliability::Reliable, {}},
-      {"imu", "sensor_msgs/Imu", Direction::SrfToRos, QOS_SENSOR_DATA, Reliability::BestEffort, {}},
-      {"joint_states", "sensor_msgs/JointState", Direction::SrfToRos, QOS_DEFAULT, Reliability::Reliable, {}},
-      {"map", "nav_msgs/OccupancyGrid", Direction::SrfToRos, QOS_LATCHED, Reliability::Reliable, {}},
+      {"tf", "tf2_msgs/TFMessage", Direction::Both, srf_engine::QOS_TF, Reliability::Reliable, {}},
+      {"tf_static", "tf2_msgs/TFMessage", Direction::Both, srf_engine::QOS_TF_STATIC, Reliability::Reliable, {}},
+      {"scan", "sensor_msgs/LaserScan", Direction::SrfToRos, srf_engine::QOS_SENSOR_DATA, Reliability::BestEffort, {}},
+      {"odom", "nav_msgs/Odometry", Direction::SrfToRos, srf_engine::QOS_DEFAULT, Reliability::Reliable, {}},
+      {"imu", "sensor_msgs/Imu", Direction::SrfToRos, srf_engine::QOS_SENSOR_DATA, Reliability::BestEffort, {}},
+      {"joint_states", "sensor_msgs/JointState", Direction::SrfToRos, srf_engine::QOS_DEFAULT, Reliability::Reliable, {}},
+      {"map", "nav_msgs/OccupancyGrid", Direction::SrfToRos, srf_engine::QOS_LATCHED, Reliability::Reliable, {}},
       // BEST_EFFORT 구독은 RELIABLE/BEST_EFFORT 발행자 모두와 맞는다 (teleop 도구마다 다르다).
-      {"cmd_vel", "geometry_msgs/Twist", Direction::RosToSrf, QOS_COMMAND, Reliability::BestEffort, {}},
+      {"cmd_vel", "geometry_msgs/Twist", Direction::RosToSrf, srf_engine::QOS_COMMAND, Reliability::BestEffort, {}},
   };
 }
 
@@ -507,7 +507,7 @@ Ros2Bridge::Ros2Bridge(Ros2BridgeOptions options) : impl_(std::make_unique<Impl>
 
 Ros2Bridge::~Ros2Bridge() { shutdown(); }
 
-void Ros2Bridge::start(Context& context) { impl_->start(context); }
+void Ros2Bridge::start(srf_engine::Context& context) { impl_->start(context); }
 
 void Ros2Bridge::shutdown() { impl_->shutdown(); }
 
