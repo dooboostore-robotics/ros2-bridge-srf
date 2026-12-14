@@ -59,7 +59,7 @@ docker run --rm ros:lyrical bash -c '
   apt-get update && apt-get install -y ros-lyrical-nav2-msgs &&
   source /opt/ros/lyrical/setup.bash &&
   git clone https://github.com/dooboostore-robotics/ros2-bridge-srf.git && cd ros2-bridge-srf &&
-  cmake -S . -B build -DBUILD_TESTING=ON && cmake --build build -j && ctest --test-dir build --output-on-failure'
+  cmake -S . -B build -DBUILD_TESTING=ON && cmake --build build -j 4 && ctest --test-dir build --output-on-failure'
 ```
 
 For an interactive shell instead, `docker run --rm -it ros:lyrical bash` and follow the Ubuntu blocks inside it.
@@ -81,8 +81,10 @@ The srf repos it needs — [srf-engine](https://github.com/dooboostore-robotics/
 ### 4. Build
 
 ```bash
-cmake --build build -j
+cmake --build build -j 4
 ```
+
+ROS 2 headers are heavy — a compile job can take 1–2 GB of memory — so the number of parallel jobs is capped at 4; raise it if you have the memory.
 
 ### 5. Test
 
@@ -141,6 +143,7 @@ target_link_libraries(my_robot PRIVATE srf::ros2_bridge)
 - **`ros2 topic echo /scan` prints nothing** — the bridge is not connected to a robot (check its log for the connection), or the QoS does not match: sensor topics are best effort (`--qos-reliability best_effort`).
 - **Nodes on two machines don't see each other** — ROS 2 discovery: both need the same `ROS_DOMAIN_ID` and a network that passes multicast. Inside Docker add `--network host`.
 - **The first configure fails while cloning** — srf-engine (and srf-nav) come from GitHub; check the network/proxy or put checkouts next to this repo.
+- **`c++: fatal error: Killed signal terminated program cc1plus`** — the build ran out of memory (in Docker Desktop: the VM's memory limit). Build with fewer jobs (`-j 2`) or give Docker more memory. Never use `-j` without a number here: with the default Makefile generator it starts every compile job at once.
 
 ## Usage
 
