@@ -40,13 +40,14 @@ Build it on its own in an environment with ROS 2 (tested on Lyrical). It is not 
 
 ```bash
 source /opt/ros/<distro>/setup.bash
-cmake -S . -B build -DBUILD_TESTING=ON       # finds srf-engine next to this repo, or -DSRF_ENGINE_DIR=/path/to/srf-engine
-cmake --build build -j
-./build/srf_ros2_bridge_test                 # checks the SRF↔ROS round trip within one process
+git clone https://github.com/dooboostore-robotics/ros2-bridge-srf.git && cd ros2-bridge-srf
+cmake -S . -B build -DBUILD_TESTING=ON && cmake --build build -j && ./build/srf_ros2_bridge_test   # SRF↔ROS round trip in one process
 ```
 
+The srf repos it needs — srf-engine, plus srf-nav when `nav2_msgs` is installed and srf (for `srf::bag`) when `rosbag2_cpp` is — are taken from a checkout next to this repo (`../srf-engine`, `-DSRF_ENGINE_DIR=…`, likewise `SRF_NAV_DIR`, `SRF_DIR`) or, when there is none, fetched from GitHub on the first configure (`-DSRF_GIT_TAG=main`).
+
 - You can also put it in a colcon workspace ([`package.xml`](package.xml), package name `srf_ros2_bridge`).
-- If `nav2_msgs` is available, the `NavigateToPose` action bridge is built too (`apt install ros-<distro>-nav2-msgs`). Its srf side (`srf/nav/msgs.hpp`, the wire codec) comes from [srf-nav](https://github.com/dooboostore-robotics/srf-nav), found next to this repo (`../srf-nav`) or with `-DSRF_NAV_DIR=/path/to/srf-nav`. Otherwise it builds without actions, and CMake says so.
+- If `nav2_msgs` is available, the `NavigateToPose` action bridge is built too (`apt install ros-<distro>-nav2-msgs`). Its srf side (`srf/nav/msgs.hpp`, the wire codec) comes from [srf-nav](https://github.com/dooboostore-robotics/srf-nav) (next to this repo, `-DSRF_NAV_DIR`, or fetched). Otherwise it builds without actions, and CMake says so.
 
 ## Usage
 

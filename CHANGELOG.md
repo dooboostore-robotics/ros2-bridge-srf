@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- One-step build: srf-engine, srf-nav and srf are fetched from GitHub when they are not next to the repo (`SRF_GIT_TAG`).
+
 ### Added
 
 - ROS 2 bridge library (`srf::ros2_bridge`): an `srf::Extension` that connects srf topics, services and actions to ROS 2; the header does not include rclcpp.
