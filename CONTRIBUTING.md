@@ -5,12 +5,12 @@ Thank you for helping out! ros2-bridge-srf is the bridge between srf and ROS 2 (
 [dooboostore-robotics](https://github.com/dooboostore-robotics) organization.
 
 The srf repositories are developed together in
-[srf-examples](https://github.com/dooboostore-robotics/srf-examples), where each one is a git submodule under `srf-libs/`.
+[srf-examples](https://github.com/dooboostore-robotics/srf-examples), where each one is a git submodule under `libs/`.
 You can work in this repository on its own, or inside that workspace:
 
 ```bash
 git clone --recurse-submodules https://github.com/dooboostore-robotics/srf-examples.git
-cd srf-examples/srf-libs/ros2-bridge-srf
+cd ros2-bridge-srf   # a clone next to srf-examples (it needs ROS 2, so it is not one of its submodules)
 ```
 
 Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md).
