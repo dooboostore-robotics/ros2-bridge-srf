@@ -1,0 +1,16 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). No version has been released yet.
+
+## [Unreleased]
+
+### Added
+
+- ROS 2 bridge library (`srf::ros2_bridge`): an `srf::Extension` that connects srf topics, services and actions to ROS 2; the header does not include rclcpp.
+- Standalone bridge (`srf_ros2_bridge_node`) that joins an srf robot as a peer and relays to ROS 2.
+- NavigateToPose action bridge when `nav2_msgs` is available.
+- `srf_bag_to_ros2`: converts srf bags (MCAP, srf encoding) to ROS 2 bags when `rosbag2_cpp` is available.
+- Tests (`srf_ros2_bridge_test`).

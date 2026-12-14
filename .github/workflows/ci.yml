@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# ros2-bridge-srf builds only in a ROS 2 environment: the ros:lyrical container (Ubuntu 26.04).
+jobs:
+  ros2:
+    name: ros2 bridge (lyrical)
+    runs-on: ubuntu-latest
+    container: ros:lyrical
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ros2-bridge-srf
+      - uses: actions/checkout@v4
+        with:
+          repository: dooboostore-robotics/srf-engine
+          path: srf-engine
+          # While the srf repositories are private, the default token cannot read a sibling repository:
+          # add a SRF_REPOS_TOKEN secret with read access. Once they are public, github.token is enough.
+          token: ${{ secrets.SRF_REPOS_TOKEN || github.token }}
+      - name: Build and test
+        shell: bash
+        run: |
+          apt-get update && apt-get install -y ros-lyrical-nav2-msgs  # optional: NavigateToPose action bridge
+          source /opt/ros/lyrical/setup.bash
+          cd ros2-bridge-srf
+          cmake -S . -B build -DBUILD_TESTING=ON -DSRF_ENGINE_DIR="$GITHUB_WORKSPACE/srf-engine"
+          cmake --build build -j
+          ./build/srf_ros2_bridge_test

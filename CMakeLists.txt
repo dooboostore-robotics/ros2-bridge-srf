@@ -18,10 +18,14 @@ find_package(std_srvs REQUIRED)
 find_package(rclcpp_action REQUIRED)
 find_package(nav2_msgs QUIET)  # 있으면 NavigateToPose 액션을 잇는다
 
-set(SRF_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "srf 저장소 루트")
+# srf engine: from the parent project, or a srf-engine checkout (default: next to this repo).
+set(SRF_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-engine" CACHE PATH "srf-engine checkout")
 if(NOT TARGET srf::core)
-  add_subdirectory(${SRF_ROOT}/engine srf_engine)
+  set(SRF_BUILD_TESTS OFF)
+  set(SRF_BUILD_BENCH OFF)
+  add_subdirectory(${SRF_ENGINE_DIR} srf_engine)
 endif()
+get_target_property(SRF_ENGINE_SOURCE_DIR srf_core SOURCE_DIR)
 
 set(SRF_ROS2_MSG_TARGETS
   rclcpp::rclcpp
@@ -57,8 +61,11 @@ target_link_libraries(srf_ros2_bridge_node PRIVATE srf_ros2_bridge)
 # srf bag(MCAP, SRF 인코딩) → ROS 2 bag(CDR) 변환기. rosbag2_cpp 가 있을 때만.
 find_package(rosbag2_cpp QUIET)
 if(rosbag2_cpp_FOUND)
+  # srf::bag lives in the srf repo (default: next to this repo)
+  set(SRF_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf" CACHE PATH "srf checkout (for srf::bag)")
   if(NOT TARGET srf::bag)
-    add_subdirectory(${SRF_ROOT}/tools/srf/bag srf_bag)
+    set(SRF_BUILD_TOOLS OFF)
+    add_subdirectory(${SRF_DIR} srf_bag)
   endif()
   add_executable(srf_bag_to_ros2 src/bag_to_ros2.cpp)
   target_include_directories(srf_bag_to_ros2 PRIVATE src)
@@ -72,8 +79,8 @@ install(TARGETS srf_ros2_bridge_node DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   # srf 테스트 프레임워크(test_framework.hpp + test_main.cpp)를 그대로 쓴다.
-  add_executable(srf_ros2_bridge_test test/test_ros2_bridge.cpp ${SRF_ROOT}/engine/tests/test_main.cpp)
-  target_include_directories(srf_ros2_bridge_test PRIVATE ${SRF_ROOT}/engine/tests)
+  add_executable(srf_ros2_bridge_test test/test_ros2_bridge.cpp ${SRF_ENGINE_SOURCE_DIR}/tests/test_main.cpp)
+  target_include_directories(srf_ros2_bridge_test PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests)
   target_link_libraries(srf_ros2_bridge_test PRIVATE srf_ros2_bridge)
   add_test(NAME srf_ros2_bridge_test COMMAND srf_ros2_bridge_test)
 endif()
