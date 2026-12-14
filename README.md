@@ -34,20 +34,113 @@ flowchart LR
 | **Inside the app** `srf::App(..., srf::extensions(std::make_unique<Ros2Bridge>()))` | When one process is enough | No serialization or TCP; one copy for message conversion |
 | **Standalone process** `srf_ros2_bridge_node --robot HOST:PORT` | When you want the robot ROS-free and connect only on the PC | One extra PeerNetwork hop (loopback ~0.1 ms) |
 
-## Build
+## Getting started
 
-Build it on its own in an environment with ROS 2 (tested on Lyrical). It is not part of srf's workspace build, because it needs `ament_cmake`.
+Copy the blocks in order. They were run as written on Ubuntu 26.04 with ROS 2 Lyrical (the `ros:lyrical` image) and, for the Docker path, on macOS with Docker Desktop.
+
+### 1. Prerequisites
+
+A ROS 2 installation — this repo is built and tested with **ROS 2 Lyrical on Ubuntu 26.04** (what CI uses); other distributions are not tested. Install it with the [official ROS 2 instructions](https://docs.ros.org/), then:
+
+**Ubuntu 26.04 with ROS 2 Lyrical**:
 
 ```bash
-source /opt/ros/<distro>/setup.bash
-git clone https://github.com/dooboostore-robotics/ros2-bridge-srf.git && cd ros2-bridge-srf
-cmake -S . -B build -DBUILD_TESTING=ON && cmake --build build -j && ./build/srf_ros2_bridge_test   # SRF↔ROS round trip in one process
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev
+sudo apt install -y ros-lyrical-nav2-msgs      # optional: the NavigateToPose action bridge
+source /opt/ros/lyrical/setup.bash
 ```
 
-The srf repos it needs — srf-engine, plus srf-nav when `nav2_msgs` is installed and srf (for `srf::bag`) when `rosbag2_cpp` is — are taken from a checkout next to this repo (`../srf-engine`, `-DSRF_ENGINE_DIR=…`, likewise `SRF_NAV_DIR`, `SRF_DIR`) or, when there is none, fetched from GitHub on the first configure (`-DSRF_GIT_TAG=main`).
+Run `source /opt/ros/lyrical/setup.bash` in every new terminal (or add it to `~/.bashrc`).
 
-- You can also put it in a colcon workspace ([`package.xml`](package.xml), package name `srf_ros2_bridge`).
-- If `nav2_msgs` is available, the `NavigateToPose` action bridge is built too (`apt install ros-<distro>-nav2-msgs`). Its srf side (`srf/nav/msgs.hpp`, the wire codec) comes from [srf-nav](https://github.com/dooboostore-robotics/srf-nav) (next to this repo, `-DSRF_NAV_DIR`, or fetched). Otherwise it builds without actions, and CMake says so.
+**macOS (or any machine with Docker)** — ROS 2 is not supported natively on macOS; use the official `ros:lyrical` image. This one command does steps 2–5 inside it:
+
+```bash
+docker run --rm ros:lyrical bash -c '
+  apt-get update && apt-get install -y ros-lyrical-nav2-msgs &&
+  source /opt/ros/lyrical/setup.bash &&
+  git clone https://github.com/dooboostore-robotics/ros2-bridge-srf.git && cd ros2-bridge-srf &&
+  cmake -S . -B build -DBUILD_TESTING=ON && cmake --build build -j && ctest --test-dir build --output-on-failure'
+```
+
+For an interactive shell instead, `docker run --rm -it ros:lyrical bash` and follow the Ubuntu blocks inside it.
+
+### 2. Get the source
+
+```bash
+git clone https://github.com/dooboostore-robotics/ros2-bridge-srf.git && cd ros2-bridge-srf
+```
+
+### 3. Configure
+
+```bash
+cmake -S . -B build -DBUILD_TESTING=ON
+```
+
+The srf repos it needs — [srf-engine](https://github.com/dooboostore-robotics/srf-engine), plus [srf-nav](https://github.com/dooboostore-robotics/srf-nav) when `nav2_msgs` is installed and [srf](https://github.com/dooboostore-robotics/srf) (for `srf::bag`) when `rosbag2_cpp` is — are taken from a checkout next to this repo (`../srf-engine`, `-DSRF_ENGINE_DIR=…`, likewise `SRF_NAV_DIR`, `SRF_DIR`) or, when there is none, downloaded from GitHub on the first configure (`-DSRF_GIT_TAG=main`), so it needs network access. It reports `srf_ros2_bridge: nav2_msgs 있음 — NavigateToPose 액션을 잇는다` (found) or `… 없음 — 액션 잇기 없이 빌드` (built without the action bridge). It is not part of srf's workspace build, because it needs `ament_cmake`; it also builds in a colcon workspace ([`package.xml`](package.xml), package `srf_ros2_bridge`).
+
+### 4. Build
+
+```bash
+cmake --build build -j
+```
+
+### 5. Test
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+You should see `100% tests passed, 0 tests failed out of 1` (`srf_ros2_bridge_test`: SRF ↔ ROS 2 round trips in one process).
+
+### 6. Try it
+
+```bash
+./build/srf_ros2_bridge_node --robot 127.0.0.1:9000 &
+sleep 2 && ros2 node list && ros2 topic list
+kill %1
+```
+
+The standalone bridge comes up as the ROS 2 node `/srf_bridge` and offers the [default topics](#default-topics) on the ROS side — `ros2 topic list` shows `/scan`, `/odom`, `/imu`, `/joint_states`, `/map`, `/tf`, `/tf_static`, `/cmd_vel`. Nothing flows until an SRF robot listens at `--robot` (for example the [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) demo with `--server 9000`); then `ros2 topic echo /scan --qos-reliability best_effort` prints its scans and rviz2 can show them.
+
+### 7. Use it in your project
+
+Inside an SRF app (mode ① below), add this repo next to srf-engine and link `srf::ros2_bridge` — in a CMake project that already has ROS 2 sourced:
+
+```cmake
+cmake_minimum_required(VERSION 3.25)
+project(my_robot LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+
+include(FetchContent)
+FetchContent_Declare(srf_ros2_bridge GIT_REPOSITORY https://github.com/dooboostore-robotics/ros2-bridge-srf.git GIT_TAG main GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(srf_ros2_bridge)
+
+add_executable(my_robot main.cpp)
+target_link_libraries(my_robot PRIVATE srf::ros2_bridge)
+```
+
+Or as git submodules under `libs/` (what [srf-examples](https://github.com/dooboostore-robotics/srf-examples) does with `-D<APP>_WITH_ROS2=ON`), engine first:
+
+```bash
+git submodule add https://github.com/dooboostore-robotics/srf-engine.git libs/srf-engine
+git submodule add https://github.com/dooboostore-robotics/ros2-bridge-srf.git libs/ros2-bridge-srf
+```
+
+```cmake
+add_subdirectory(libs/srf-engine)
+add_subdirectory(libs/ros2-bridge-srf)
+target_link_libraries(my_robot PRIVATE srf::ros2_bridge)
+```
+
+`GIT_TAG main` follows the latest commit; pin a commit hash for reproducible builds.
+
+### 8. Troubleshooting
+
+- **`Could not find a package configuration file provided by "ament_cmake"`** — ROS 2 is not sourced in this terminal: `source /opt/ros/lyrical/setup.bash`, then configure again (delete `build/` if the first configure ran without it).
+- **`ros2: command not found`** — same: source the ROS 2 setup file.
+- **`ros2 topic echo /scan` prints nothing** — the bridge is not connected to a robot (check its log for the connection), or the QoS does not match: sensor topics are best effort (`--qos-reliability best_effort`).
+- **Nodes on two machines don't see each other** — ROS 2 discovery: both need the same `ROS_DOMAIN_ID` and a network that passes multicast. Inside Docker add `--network host`.
+- **The first configure fails while cloning** — srf-engine (and srf-nav) come from GitHub; check the network/proxy or put checkouts next to this repo.
 
 ## Usage
 
