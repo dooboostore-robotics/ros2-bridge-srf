@@ -47,7 +47,7 @@ A ROS 2 installation — this repo is built and tested with **ROS 2 Lyrical on U
 **Ubuntu 26.04 with ROS 2 Lyrical**:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev libsodium-dev
 sudo apt install -y ros-lyrical-nav2-msgs      # optional: the NavigateToPose action bridge
 source /opt/ros/lyrical/setup.bash
 ```
@@ -58,7 +58,7 @@ Run `source /opt/ros/lyrical/setup.bash` in every new terminal (or add it to `~/
 
 ```bash
 docker run --rm ros:lyrical bash -c '
-  apt-get update && apt-get install -y ros-lyrical-nav2-msgs &&
+  apt-get update && apt-get install -y libzstd-dev libsodium-dev ros-lyrical-nav2-msgs &&
   source /opt/ros/lyrical/setup.bash &&
   git clone https://github.com/dooboostore-robotics/ros2-bridge-srf.git && cd ros2-bridge-srf &&
   cmake -S . -B build -DBUILD_TESTING=ON && cmake --build build -j 4 && ctest --test-dir build --output-on-failure'
