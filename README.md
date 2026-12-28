@@ -49,6 +49,7 @@ A ROS 2 installation — this repo is built and tested with **ROS 2 Lyrical on U
 ```bash
 sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev libsodium-dev
 sudo apt install -y ros-lyrical-nav2-msgs      # optional: the NavigateToPose action bridge
+sudo apt install -y ros-lyrical-control-msgs   # optional: the FollowJointTrajectory action bridge
 source /opt/ros/lyrical/setup.bash
 ```
 
@@ -224,7 +225,9 @@ bridge.actions = {
 ```
 
 - Services: `std_srvs/SetBool`, `std_srvs/Trigger` (`Ros2Bridge::supported_services()`). If the SRF service lives on another device, the call continues over PeerNetwork RPC.
-- Actions: `nav2_msgs/NavigateToPose` (`supported_actions()`) — only when built with nav2_msgs available. Feedback, results and cancellation are relayed in both directions.
+- Actions (`supported_actions()`): `nav2_msgs/NavigateToPose` in both directions when built with nav2_msgs, and `control_msgs/FollowJointTrajectory` (the trajectory controllers of ros2_control) from SRF to ROS when built with control_msgs (the other direction is there but not tested). Feedback, results and cancellation are relayed.
+- An SRF goal that goes to ROS always ends: with the result of the ROS server and its reason, or `Aborted` with a reason when the server is not there, does not answer, or goes silent. A goal that the server accepts after the bridge gave up is canceled. Closing the bridge cancels the goals it sent, and only those. A bridge that is killed cannot cancel anything.
+- For goals to ROS an `ActionRoute` also has `check` (look at the goal right before it is sent; a text refuses it with that reason) and `cancel_when_gone` (cancel when the App that sent the goal disconnects; for an arm, off by default).
 - Service and action callbacks wait on the other side's response, so the bridge's ROS executor runs with 4 threads (MultiThreadedExecutor). The response timeout is `call_timeout` (default 5 s).
 
 ```mermaid
@@ -259,7 +262,7 @@ sequenceDiagram
 
 - Topic QoS is not read from ROS publishers (set it per route).
 - Routes are always connected, even with no subscribers.
-- Only `SetBool` / `Trigger` services and the `NavigateToPose` action are available.
+- Only `SetBool` / `Trigger` services and the `NavigateToPose` and `FollowJointTrajectory` actions are available.
 - Candidates for next steps: automatic QoS, connecting only when there are subscribers, map save/load and FollowJointTrajectory types, a discovery mode that watches both graphs and connects automatically.
 
 ## Related documents

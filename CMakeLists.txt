@@ -16,6 +16,7 @@ find_package(nav_msgs REQUIRED)
 find_package(tf2_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(rclcpp_action REQUIRED)
+find_package(control_msgs QUIET)  # 있으면 FollowJointTrajectory 액션을 잇는다
 find_package(nav2_msgs QUIET)  # 있으면 NavigateToPose 액션을 잇는다
 
 # srf repos: from the parent project, a checkout next to this repo, or — when neither is there — GitHub,
@@ -59,6 +60,12 @@ target_include_directories(srf_ros2_bridge PUBLIC
   $<INSTALL_INTERFACE:include>)
 target_link_libraries(srf_ros2_bridge PUBLIC srf_engine::srf_engine ${SRF_ROS2_MSG_TARGETS})
 target_compile_options(srf_ros2_bridge PRIVATE -Wall -Wextra)
+if(control_msgs_FOUND)
+  target_link_libraries(srf_ros2_bridge PUBLIC ${control_msgs_TARGETS})
+  target_compile_definitions(srf_ros2_bridge PUBLIC SRF_ROS2_HAS_CONTROL=1)
+else()
+  message(STATUS "srf_ros2_bridge: control_msgs 없음 — FollowJointTrajectory 없이 빌드")
+endif()
 if(nav2_msgs_FOUND)
   # The srf side of NavigateToPose (srf_nav/msgs.hpp and its wire codec) is in srf-nav.
   if(NOT TARGET srf_nav::srf_nav)

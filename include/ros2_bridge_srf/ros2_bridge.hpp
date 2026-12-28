@@ -1,6 +1,8 @@
 #pragma once
 
+#include <any>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -44,14 +46,18 @@ struct ServiceRoute {
   std::string ros_name;  // 비우면 ros_namespace + "/" + name
 };
 
-// 액션 잇기 (방향은 서비스와 같다). type: "nav2_msgs/NavigateToPose" — nav2_msgs가 있는 환경에서 빌드했을 때.
+// 액션 잇기 (방향은 서비스와 같다). type: "control_msgs/FollowJointTrajectory" · "nav2_msgs/NavigateToPose" — 그 패키지가 있는 환경에서 빌드했을 때.
 //   RosToSrf: rviz2의 2D Goal Pose 같은 ROS 액션 클라이언트 → SRF 내비게이션
-//   SrfToRos: SRF가 보내는 goal → ROS nav2
+//   SrfToRos: SRF가 보내는 goal → ROS nav2 · 궤적 제어기. 앱이 꺼지면 브리지가 보낸 goal 만 취소한다
 struct ActionRoute {
   std::string name;  // SRF 액션 이름 (예: "navigate_to_pose")
   std::string type;
   Direction direction = Direction::RosToSrf;
   std::string ros_name;
+  // SrfToRos: ROS 로 보내기 바로 전에 본다 (받는 값은 SRF 의 goal). 빈 글이면 보내고, 아니면 보내지 않고 그 까닭으로 실패한다
+  std::function<std::string(const std::any& goal)> check;
+  // SrfToRos: goal 을 보낸 App 과 끊기면 그 goal 을 취소한다. 팔처럼 세울 사람이 없으면 안 되는 것에 켠다 (ROS 2 · nav2 는 취소하지 않는다)
+  bool cancel_when_gone = false;
 };
 
 struct Ros2BridgeOptions {

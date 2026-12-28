@@ -412,3 +412,288 @@ SRF_TEST(ros2_bridge_domain_of_the_options_wins) {
   CHECK(refused);
 }
 
+#ifdef SRF_ROS2_HAS_CONTROL
+#include <control_msgs/action/follow_joint_trajectory.hpp>
+#include <rclcpp_action/rclcpp_action.hpp>
+
+#include "srf_engine/msgs/control_msgs.hpp"
+
+namespace {
+
+using Follow = control_msgs::action::FollowJointTrajectory;
+using FollowHandle = std::shared_ptr<rclcpp_action::ServerGoalHandle<Follow>>;
+using srf_engine::msgs::control::FollowJointTrajectoryFeedback;
+using srf_engine::msgs::control::FollowJointTrajectoryGoal;
+using srf_engine::msgs::control::FollowJointTrajectoryResult;
+using FollowClient = srf_engine::ActionClient<FollowJointTrajectoryGoal, FollowJointTrajectoryFeedback, FollowJointTrajectoryResult>;
+
+// ROS 의 궤적 제어기 흉내: 받은 goal 마다 run 을 자기 스레드에서 돌린다
+struct FakeController {
+  explicit FakeController(std::function<void(FollowHandle)> run_value, std::chrono::milliseconds think = 0ms) : run(std::move(run_value)) {
+    server = rclcpp_action::create_server<Follow>(
+        peer.node, "/arm/follow_joint_trajectory",
+        [think](const rclcpp_action::GoalUUID&, std::shared_ptr<const Follow::Goal> goal) {
+          std::this_thread::sleep_for(think);
+          return goal->trajectory.joint_names.empty() ? rclcpp_action::GoalResponse::REJECT : rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
+        },
+        [this](FollowHandle) { ++cancels; return rclcpp_action::CancelResponse::ACCEPT; },
+        [this](FollowHandle handle) { ++goals; workers.emplace_back([this, handle] { run(handle); }); });
+  }
+  ~FakeController() {
+    for (auto& worker : workers) worker.join();
+  }
+  std::function<void(FollowHandle)> run;
+  std::atomic<int> goals{0}, cancels{0};
+  std::vector<std::thread> workers;  // 이 노드의 실행기 스레드만 넣는다
+  RosPeer peer;
+  rclcpp_action::Server<Follow>::SharedPtr server;
+};
+
+std::shared_ptr<Follow::Result> follow_result(int code, const std::string& text) {
+  auto result = std::make_shared<Follow::Result>();
+  result->error_code = code;
+  result->error_string = text;
+  return result;
+}
+
+// 취소를 부탁받을 때까지 피드백을 낸다 (JTC 처럼). 10 초면 포기한다
+void run_until_cancel(const FollowHandle& handle) {
+  for (int i = 0; i < 1000; ++i) {
+    if (handle->is_canceling()) return handle->canceled(follow_result(0, "stopped"));
+    handle->publish_feedback(std::make_shared<Follow::Feedback>());
+    std::this_thread::sleep_for(10ms);
+  }
+  handle->abort(follow_result(-5, "nobody stopped it"));
+}
+
+struct FollowApp {
+  explicit FollowApp(double timeout, bool cancel_when_gone = false, srf_engine::Context::Options app = {}) : context(std::move(app)) {
+    ros2_bridge_srf::Ros2BridgeOptions options;
+    options.topics.clear();
+    options.call_timeout = timeout;
+    options.actions = {{"arm/follow_joint_trajectory", "control_msgs/FollowJointTrajectory", ros2_bridge_srf::Direction::SrfToRos, {}}};
+    options.actions[0].cancel_when_gone = cancel_when_gone;
+    bridge = std::make_unique<ros2_bridge_srf::Ros2Bridge>(options);
+    bridge->start(context);
+    client = std::make_unique<FollowClient>(context, "arm/follow_joint_trajectory");
+    goal.trajectory.joint_names = {"joint1"};
+    goal.trajectory.points = {{{0.25}, {0.0}, {}, {}, 1.5}};
+  }
+  ~FollowApp() {
+    client->shutdown();
+    bridge->shutdown();
+  }
+  srf_engine::Context context;
+  std::unique_ptr<ros2_bridge_srf::Ros2Bridge> bridge;
+  std::unique_ptr<FollowClient> client;
+  FollowJointTrajectoryGoal goal;
+};
+
+std::string told(const srf_engine::ActionResult& outcome) {
+  const auto* result = std::any_cast<FollowJointTrajectoryResult>(&outcome.result);
+  return std::to_string(static_cast<int>(outcome.status)) + " " + (result == nullptr ? "no result" : std::to_string(result->error_code) + " " + result->error_string);
+}
+std::string told(srf_engine::GoalStatus status, int code, const std::string& text) { return std::to_string(static_cast<int>(status)) + " " + std::to_string(code) + " " + text; }
+
+}  // namespace
+
+SRF_TEST(ros2_bridge_trajectory_arrives_and_brings_its_result) {
+  FollowApp app(5.0);
+  std::mutex mutex;
+  Follow::Goal seen;
+  FakeController arm([&](FollowHandle handle) {
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      seen = *handle->get_goal();
+    }
+    std::this_thread::sleep_for(200ms);  // 받았다는 답보다 먼저 닿은 피드백은 rclcpp 가 버린다
+    auto feedback = std::make_shared<Follow::Feedback>();
+    feedback->actual.positions = {0.125};
+    handle->publish_feedback(feedback);
+    std::this_thread::sleep_for(200ms);
+    handle->succeed(follow_result(0, "reached"));
+  });
+  std::atomic<double> actual{0.0};
+  app.goal.goal_tolerance = {{"joint1", 0.01, 0.0, 0.0}};
+  const auto outcome = app.client->send_goal(app.goal, [&](const FollowJointTrajectoryFeedback& feedback) { actual = feedback.actual.positions.at(0); })->result(10.0);
+  CHECK_EQ(told(srf_engine::GoalStatus::Succeeded, 0, "reached"), told(outcome));
+  CHECK_NEAR(0.125, actual.load(), 1e-12);
+  std::lock_guard<std::mutex> lock(mutex);
+  CHECK(seen.trajectory.joint_names == std::vector<std::string>{"joint1"} && seen.trajectory.points.size() == 1);
+  CHECK(seen.trajectory.points.at(0).time_from_start.sec == 1 && seen.trajectory.points.at(0).time_from_start.nanosec == 500000000u);
+  CHECK(seen.goal_tolerance.size() == 1 && seen.goal_tolerance.at(0).position == 0.01);
+}
+
+SRF_TEST(ros2_bridge_failed_goal_brings_the_reason) {
+  FollowApp app(5.0);
+  FakeController arm([](FollowHandle handle) { handle->abort(follow_result(-5, "joint1 is off by 0.1")); });
+  CHECK_EQ(told(srf_engine::GoalStatus::Aborted, -5, "joint1 is off by 0.1"), told(app.client->send_goal(app.goal)->result(10.0)));
+  app.goal.trajectory.joint_names.clear();  // 받지 않는 goal 도 까닭이 온다
+  const auto refused = app.client->send_goal(app.goal)->result(10.0);
+  CHECK(refused.status == srf_engine::GoalStatus::Aborted && refused.result.has_value());
+}
+
+SRF_TEST(ros2_bridge_cancel_brings_the_result) {
+  FollowApp app(5.0);
+  FakeController arm(run_until_cancel);
+  const auto handle = app.client->send_goal(app.goal);
+  CHECK(wait_until([&] { return arm.goals == 1; }, 5s));
+  CHECK(handle->cancel());
+  CHECK_EQ(told(srf_engine::GoalStatus::Canceled, 0, "stopped"), told(handle->result(10.0)));
+  CHECK_EQ(1, arm.cancels.load());
+}
+
+// 보내기 전의 문지기: 막으면 ROS 는 아무것도 못 듣고, 까닭이 돌아온다
+SRF_TEST(ros2_bridge_check_stops_a_goal_before_ros) {
+  srf_engine::Context context;
+  ros2_bridge_srf::Ros2BridgeOptions options;
+  options.topics.clear();
+  options.actions = {{"arm/follow_joint_trajectory", "control_msgs/FollowJointTrajectory", ros2_bridge_srf::Direction::SrfToRos, {}, [](const std::any& goal) {
+                        return std::any_cast<const FollowJointTrajectoryGoal&>(goal).trajectory.points.at(0).positions.at(0) > 1.0 ? std::string("too far") : std::string();
+                      }}};
+  ros2_bridge_srf::Ros2Bridge bridge(options);
+  bridge.start(context);
+  {
+    FakeController arm([](FollowHandle handle) { handle->succeed(follow_result(0, "reached")); });
+    FollowClient client(context, "arm/follow_joint_trajectory");
+    FollowJointTrajectoryGoal goal;
+    goal.trajectory.joint_names = {"joint1"};
+    goal.trajectory.points = {{{2.0}, {}, {}, {}, 1.0}};
+    CHECK_EQ(told(srf_engine::GoalStatus::Aborted, FollowJointTrajectoryResult::INVALID_GOAL, "too far"), told(client.send_goal(goal)->result(10.0)));
+    CHECK_EQ(0, arm.goals.load());
+    goal.trajectory.points[0].positions[0] = 0.5;
+    CHECK_EQ(told(srf_engine::GoalStatus::Succeeded, 0, "reached"), told(client.send_goal(goal)->result(10.0)));
+  }
+  bridge.shutdown();
+}
+
+// 새 goal 은 도는 것을 기다리지 않고 바로 간다: 도는 것을 대신하는 것은 ROS 의 제어기가 정한다
+SRF_TEST(ros2_bridge_new_goal_does_not_wait_for_the_running_one) {
+  FollowApp app(5.0);
+  FakeController arm(run_until_cancel);
+  const auto first = app.client->send_goal(app.goal);
+  CHECK(wait_until([&] { return arm.goals == 1; }, 5s));
+  const auto second = app.client->send_goal(app.goal);
+  CHECK(wait_until([&] { return arm.goals == 2; }, 3s));
+  app.client->cancel_all_goals();
+  first->result(10.0), second->result(10.0);
+}
+
+// 제어기가 움직이던 중에 죽는다 (결과가 영영 안 온다): 끝난 것으로 알리고, 다시 뜬 제어기에는 새 goal 이 간다
+SRF_TEST(ros2_bridge_dead_controller_ends_the_goal) {
+  FollowApp app(0.5);
+  for (const bool silent : {true, false}) {  // 말이 없어진다 · 서버가 사라진다
+    std::atomic<bool> release{false};
+    FakeController arm([&](FollowHandle handle) {
+      for (int i = 0; i < 10; ++i) {
+        handle->publish_feedback(std::make_shared<Follow::Feedback>());
+        std::this_thread::sleep_for(20ms);
+      }
+      while (!release) std::this_thread::sleep_for(10ms);
+      if (handle->is_active()) handle->abort(follow_result(-5, "late"));
+    });
+    const auto handle = app.client->send_goal(app.goal);
+    CHECK(wait_until([&] { return arm.goals == 1; }, 5s));
+    if (!silent) arm.server.reset();
+    const auto outcome = handle->result(4.0);
+    CHECK(outcome.status == srf_engine::GoalStatus::Aborted);
+    CHECK(outcome.result.has_value());
+    release = true;
+    if (outcome.status != srf_engine::GoalStatus::Aborted) handle->cancel(), handle->result(5.0);
+  }
+  std::this_thread::sleep_for(300ms);
+  FakeController again([](FollowHandle handle) { handle->succeed(follow_result(0, "reached")); });
+  CHECK_EQ(told(srf_engine::GoalStatus::Succeeded, 0, "reached"), told(app.client->send_goal(app.goal)->result(5.0)));
+}
+
+// 답이 늦어 포기한 goal 을 제어기가 뒤늦게 받는다: 주인 없이 움직이지 않게 취소한다
+SRF_TEST(ros2_bridge_goal_accepted_too_late_is_canceled) {
+  FollowApp app(0.4);
+  FakeController arm(run_until_cancel, 1200ms);
+  CHECK(app.client->send_goal(app.goal)->result(5.0).status == srf_engine::GoalStatus::Aborted);
+  CHECK(wait_until([&] { return arm.cancels == 1; }, 4s));
+}
+
+// 앱이 꺼진다: 우리가 보낸 goal 만 취소한다. 다른 사람 (RViz) 이 보낸 것은 그대로 둔다
+SRF_TEST(ros2_bridge_shutdown_cancels_only_our_goals) {
+  std::mutex mutex;
+  std::string canceled;
+  std::atomic<bool> release{false};
+  if (!rclcpp::ok()) rclcpp::init(0, nullptr);  // 다리가 켜면 다리가 끌 때 제어기의 ROS 까지 꺼진다. 진짜로는 다른 프로세스다
+  auto app = std::make_unique<FollowApp>(5.0);
+  FakeController arm([&](FollowHandle handle) {
+    while (!release && !handle->is_canceling()) {
+      handle->publish_feedback(std::make_shared<Follow::Feedback>());
+      std::this_thread::sleep_for(10ms);
+    }
+    if (handle->is_canceling()) {
+      std::lock_guard<std::mutex> lock(mutex);
+      canceled += handle->get_goal()->trajectory.joint_names.at(0) + " ";
+      handle->canceled(follow_result(0, "stopped"));
+    } else {
+      handle->succeed(follow_result(0, "reached"));
+    }
+  });
+  auto other = rclcpp_action::create_client<Follow>(arm.peer.node, "/arm/follow_joint_trajectory");
+  CHECK(other->wait_for_action_server(5s));
+  Follow::Goal theirs;
+  theirs.trajectory.joint_names = {"theirs"};
+  other->async_send_goal(theirs);
+  app->goal.trajectory.joint_names = {"ours"};
+  const auto handle = app->client->send_goal(app->goal);
+  CHECK(wait_until([&] { return arm.goals == 2; }, 5s));
+  app->bridge->shutdown();
+  std::this_thread::sleep_for(200ms);
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    CHECK_EQ(std::string("ours "), canceled);
+  }
+  release = true;
+  std::this_thread::sleep_for(100ms);
+}
+
+// goal 을 보낸 App 이 사라진다 (죽었다 · 선이 끊겼다): 팔처럼 그렇게 정한 액션만 멈춘다. 내비게이션은 화면을 닫아도 간다
+SRF_TEST(ros2_bridge_goal_of_a_gone_app_is_canceled_when_asked) {
+  for (const bool stop : {true, false}) {
+    srf_engine::Context::Options options;
+    options.name = options.network.name = "bridge";
+    options.network.host = "127.0.0.1", options.network.port = 9871, options.network.announce = false;
+    FollowApp app(5.0, stop, options);
+    FakeController arm([](FollowHandle handle) {
+      for (int i = 0; i < 150 && !handle->is_canceling(); ++i) std::this_thread::sleep_for(10ms);
+      handle->is_canceling() ? handle->canceled(follow_result(0, "stopped")) : handle->succeed(follow_result(0, "reached"));
+    });
+    {
+      srf_engine::Context::Options viewer;
+      viewer.name = viewer.network.name = "viewer";
+      viewer.network.servers.emplace_back("127.0.0.1:9871");
+      srf_engine::Context other(viewer);
+      FollowClient client(other, "arm/follow_joint_trajectory");
+      std::shared_ptr<srf_engine::ClientGoalHandle<FollowJointTrajectoryGoal, FollowJointTrajectoryFeedback, FollowJointTrajectoryResult>> handle;
+      CHECK(wait_until([&] {  // 붙을 때까지
+        try {
+          handle = client.send_goal(app.goal);
+        } catch (const srf_engine::ServiceNotFoundError&) {
+        }
+        return handle != nullptr;
+      }, 5s));
+      CHECK(wait_until([&] { return arm.goals == 1; }, 5s));
+      other.shutdown();
+    }
+    wait_until([&] { return arm.cancels == 1; }, 1s);
+    CHECK_EQ(stop ? 1 : 0, arm.cancels.load());
+  }
+}
+
+// 결과와 피드백이 겹쳐 온다: 끝난 goal 의 피드백이 사라진 핸들을 만지지 않는다 (AddressSanitizer 로 볼 것)
+SRF_TEST(ros2_bridge_feedback_racing_the_result_is_dropped) {
+  FollowApp app(5.0);
+  FakeController arm([](FollowHandle handle) {
+    for (int i = 0; i < 40; ++i) handle->publish_feedback(std::make_shared<Follow::Feedback>());
+    handle->succeed(follow_result(0, "reached"));
+  });
+  for (int i = 0; i < 100; ++i) {
+    CHECK(app.client->send_goal(app.goal, [](const FollowJointTrajectoryFeedback&) {})->result(10.0).status == srf_engine::GoalStatus::Succeeded);
+  }
+}
+#endif

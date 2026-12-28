@@ -25,7 +25,7 @@ jobs:
       - name: Build and test
         shell: bash
         run: |
-          apt-get update && apt-get install -y libzstd-dev libsodium-dev ros-lyrical-nav2-msgs  # the engine needs the first two; the last is optional: NavigateToPose action bridge
+          apt-get update && apt-get install -y libzstd-dev libsodium-dev ros-lyrical-nav2-msgs ros-lyrical-control-msgs  # the engine needs the first two; the last two are optional: the action bridges
           source /opt/ros/lyrical/setup.bash
           cd ros2-bridge-srf
           cmake -S . -B build -DBUILD_TESTING=ON -DSRF_ENGINE_DIR="$GITHUB_WORKSPACE/srf-engine"

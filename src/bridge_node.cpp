@@ -49,6 +49,7 @@ int run(const srf_engine::Args& args) {
     if (!server_public_key && known.address == app_server.address) app_server.public_key = known.public_key;
   }
   network.servers = {app_server};
+  network.clients.clear(), network.fallback.reset(), network.relay = {};  // 그 파일의 App 의 것이지 이 브리지의 것이 아니다
   network.trust_known_apps = true;  // cmd_vel 을 그 앱에 낸다
   if (args.help() || !server || !args.unknown().empty()) {
     for (const auto& unknown : args.unknown()) std::fprintf(stderr, "unknown argument: %s\n", unknown.c_str());

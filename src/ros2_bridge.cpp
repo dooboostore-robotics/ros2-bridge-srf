@@ -1,10 +1,14 @@
 #include "ros2_bridge_srf/ros2_bridge.hpp"
 
 #include <algorithm>
+#include <any>
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -236,46 +240,138 @@ struct Ros2Bridge::Impl {
               }
               auto client = rclcpp_action::create_client<A>(self.node, ros_name, self.group);
               auto srf_server = std::make_shared<srf_engine::ActionServer<SGoal, SFeedback, SResult>>(
-                  context, route.name, [&self, client, wait, ros_name](srf_engine::ServerGoalHandle<SGoal, SFeedback>& srf_handle) {
-                    SResult srf_result;
-                    if (!client->wait_for_action_server(std::chrono::duration_cast<std::chrono::nanoseconds>(wait))) {
-                      throw std::runtime_error("ROS 액션 서버 '" + ros_name + "'가 없다");
-                    }
-                    typename A::Goal goal;
-                    detail::convert(srf_handle.goal(), goal);
-                    typename rclcpp_action::Client<A>::SendGoalOptions send_options;
-                    send_options.feedback_callback = [&srf_handle](auto, const std::shared_ptr<const typename A::Feedback> feedback) {
-                      SFeedback srf_feedback;
-                      detail::convert(*feedback, srf_feedback);
-                      srf_handle.publish_feedback(srf_feedback);
-                    };
-                    auto goal_future = client->async_send_goal(goal, send_options);
-                    if (goal_future.wait_for(wait) != std::future_status::ready || !goal_future.get()) {
-                      throw std::runtime_error("ROS 액션 '" + ros_name + "'이 goal을 받지 않았다");
-                    }
-                    auto goal_handle = goal_future.get();
-                    auto result_future = client->async_get_result(goal_handle);
-                    bool cancel_sent = false;
-                    while (result_future.wait_for(std::chrono::milliseconds(50)) != std::future_status::ready) {
-                      if (self.stopping.load()) {
-                        throw std::runtime_error("bridge 종료");
-                      }
-                      if (srf_handle.is_cancel_requested() && !cancel_sent) {
-                        client->async_cancel_goal(goal_handle);
-                        cancel_sent = true;
-                      }
-                    }
-                    const auto wrapped = result_future.get();
-                    if (wrapped.result) {
-                      detail::convert(*wrapped.result, srf_result);
-                    }
-                    if (wrapped.code != rclcpp_action::ResultCode::SUCCEEDED) {
-                      throw std::runtime_error("ROS 액션 결과: " + std::to_string(static_cast<int>(wrapped.code)));
-                    }
-                    return srf_result;
-                  });
+                  context, route.name,
+                  [&self, client, ros_name, route](srf_engine::ServerGoalHandle<SGoal, SFeedback>& srf_handle) {
+                    return send_to_ros<SGoal, SFeedback, SResult, A>(self, *client, ros_name, route, srf_handle);
+                  },
+                  nullptr, kGoalsAtOnce);
               return std::make_shared<std::pair<decltype(client), decltype(srf_server)>>(client, srf_server);
             }};
+  }
+
+  // 새 goal 은 도는 goal 을 기다리지 않고 바로 간다: 도는 것을 대신할지는 ROS 서버가 정한다 (JTC · nav2 는 대신한다)
+  static constexpr std::size_t kGoalsAtOnce = 4;
+
+  // SRF goal 하나를 ROS 액션 서버에 맡기고 끝을 기다린다. 어떻게 끝나든 결과와 까닭을 돌려준다.
+  // ROS 의 콜백은 이 함수가 끝난 뒤에도 올 수 있어 shared 만 만진다.
+  template <class SGoal, class SFeedback, class SResult, class A>
+  static SResult send_to_ros(Impl& self, rclcpp_action::Client<A>& client, const std::string& ros_name, const ActionRoute& route,
+                             srf_engine::ServerGoalHandle<SGoal, SFeedback>& srf_handle) {
+    using Clock = std::chrono::steady_clock;
+    using RosHandle = typename rclcpp_action::ClientGoalHandle<A>::SharedPtr;
+    struct Shared {
+      std::mutex mutex;
+      srf_engine::ServerGoalHandle<SGoal, SFeedback>* srf_handle = nullptr;  // 끝나면 비운다
+      bool answered = false, given_up = false;
+      RosHandle ros_handle;
+      int feedbacks = 0;
+      Clock::time_point heard;
+    };
+    const auto shared = std::make_shared<Shared>();
+    shared->srf_handle = &srf_handle;
+    struct Leave {
+      Shared& shared;
+      ~Leave() {
+        std::lock_guard<std::mutex> lock(shared.mutex);
+        shared.srf_handle = nullptr;
+      }
+    } leave{*shared};
+
+    std::shared_ptr<const srf_engine::detail::OriginGone> gone;  // shortcut: goal 이 온 뒤 여기까지의 짧은 틈에 끊긴 것은 모른다. 엔진이 연결된 App 을 물어볼 길을 내면 여기서 한 번 묻는다
+    if (route.cancel_when_gone && srf_handle.origin() != 0) {
+      gone = self.context->topics().on_origin_gone([shared, origin = srf_handle.origin()](std::uint64_t app) {
+        std::lock_guard<std::mutex> lock(shared->mutex);
+        if (app == origin && shared->srf_handle != nullptr) shared->srf_handle->request_cancel();
+      });
+    }
+
+    SResult result;
+    const auto failed = [&](const std::string& why) {
+      detail::set_error(result, why);
+      srf_handle.abort();
+      return result;
+    };
+    const auto canceled = [&] {
+      if (self.stopping.load()) srf_handle.request_cancel();  // 닫을 때 서버들을 차례로 기다리지 않고 모두 한꺼번에 취소한다
+      return srf_handle.is_cancel_requested();
+    };
+    const auto pause = std::chrono::milliseconds(20);
+    const auto wait = std::chrono::duration_cast<Clock::duration>(self.timeout());
+
+    for (const auto until = Clock::now() + wait; !client.action_server_is_ready(); std::this_thread::sleep_for(pause)) {
+      if (canceled()) return result;
+      if (Clock::now() > until) return failed("the ROS action server '" + ros_name + "' is not there");
+    }
+    if (route.check) {
+      if (const std::string why = route.check(std::any(srf_handle.goal())); !why.empty()) return failed(why);
+    }
+    if (canceled()) return result;
+
+    typename A::Goal goal;
+    detail::convert(srf_handle.goal(), goal);
+    typename rclcpp_action::Client<A>::SendGoalOptions send_options;
+    send_options.goal_response_callback = [shared, &client](const RosHandle& ros_handle) {
+      bool late = false;
+      {
+        std::lock_guard<std::mutex> lock(shared->mutex);
+        shared->answered = true;
+        shared->ros_handle = ros_handle;
+        late = shared->given_up;
+      }
+      if (late && ros_handle) client.async_cancel_goal(ros_handle);  // 늦게 받았다: 주인이 없다. 잠금을 풀고 부른다 (피드백 콜백은 rclcpp 의 잠금을 먼저 쥔다)
+    };
+    send_options.feedback_callback = [shared](const RosHandle&, const std::shared_ptr<const typename A::Feedback>& feedback) {
+      SFeedback srf_feedback;
+      detail::convert(*feedback, srf_feedback);
+      std::lock_guard<std::mutex> lock(shared->mutex);
+      ++shared->feedbacks;
+      shared->heard = Clock::now();
+      if (shared->srf_handle != nullptr) shared->srf_handle->publish_feedback(srf_feedback);
+    };
+    client.async_send_goal(goal, send_options);
+    RosHandle ros_handle;
+    for (const auto until = Clock::now() + wait;; std::this_thread::sleep_for(pause)) {  // 앱이 꺼지는 중에도 기다린다: 받았으면 취소해야 한다
+      std::lock_guard<std::mutex> lock(shared->mutex);
+      if (shared->answered) {
+        ros_handle = shared->ros_handle;
+        break;
+      }
+      if (Clock::now() > until) {
+        shared->given_up = true;
+        return failed("the ROS action server '" + ros_name + "' did not answer");
+      }
+    }
+    if (!ros_handle) return failed("the ROS action server '" + ros_name + "' did not accept the goal");
+
+    auto result_future = client.async_get_result(ros_handle);
+    std::optional<Clock::time_point> cancel_sent;
+    auto server_seen = Clock::now();
+    while (result_future.wait_for(pause) != std::future_status::ready) {
+      const auto now = Clock::now();
+      if (canceled() && !cancel_sent) {
+        client.async_cancel_goal(ros_handle);
+        cancel_sent = now;
+      }
+      if (self.stopping.load() && cancel_sent && now - *cancel_sent > wait) return failed("the bridge is closing, and the cancel was not answered");
+      if (client.action_server_is_ready()) server_seen = now;
+      bool silent = false;
+      {
+        std::lock_guard<std::mutex> lock(shared->mutex);
+        silent = shared->feedbacks > 2 && now - shared->heard > wait;  // 이어서 오던 피드백이 끊겼다. 피드백을 안 내는 서버는 이것으로 못 본다
+      }
+      if (silent || now - server_seen > wait) {
+        client.async_cancel_goal(ros_handle);  // 살아 있다면 멈추게
+        return failed("the ROS action server '" + ros_name + "' went silent");
+      }
+    }
+    const auto wrapped = result_future.get();
+    if (wrapped.result) detail::convert(*wrapped.result, result);
+    switch (wrapped.code) {
+      case rclcpp_action::ResultCode::SUCCEEDED: break;
+      case rclcpp_action::ResultCode::CANCELED: srf_handle.request_cancel(); break;  // 다른 사람이 취소했어도 Canceled 다
+      default: return failed("the ROS action server '" + ros_name + "' aborted the goal");
+    }
+    return result;
   }
 
   static const std::unordered_map<std::string, MakeAction>& action_table() {
@@ -283,6 +379,10 @@ struct Ros2Bridge::Impl {
     srf_nav::register_codecs();  // the srf side of the action may be another peer (idempotent)
 #endif
     static const std::unordered_map<std::string, MakeAction> types{
+#ifdef SRF_ROS2_HAS_CONTROL
+        action_entry<detail::control::FollowJointTrajectoryGoal, detail::control::FollowJointTrajectoryFeedback, detail::control::FollowJointTrajectoryResult,
+                     control_msgs::action::FollowJointTrajectory>("control_msgs/FollowJointTrajectory"),
+#endif
 #ifdef SRF_ROS2_HAS_NAV2
         action_entry<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback, srf_nav::NavigateToPoseResult,
                      nav2_msgs::action::NavigateToPose>("nav2_msgs/NavigateToPose"),
@@ -425,7 +525,7 @@ struct Ros2Bridge::Impl {
       services.push_back(service_table().at(route.type)(*this, route, ros_name_for(route)));
     }
     for (const auto& route : options.actions) {
-      actions.push_back(action_table().at(route.type)(*this, route, ros_name_for(route)));
+      (route.direction == Direction::SrfToRos ? to_ros_actions : actions).push_back(action_table().at(route.type)(*this, route, ros_name_for(route)));
     }
     // 서비스·액션 콜백은 다른 쪽 응답을 기다리며 막힐 수 있다: 스레드 여러 개로 돌린다.
     executor = std::make_shared<rclcpp::executors::MultiThreadedExecutor>(rclcpp::ExecutorOptions(), 4);
@@ -447,6 +547,7 @@ struct Ros2Bridge::Impl {
     for (auto& service : services) {
       service.srf_service.destroy();
     }
+    to_ros_actions.clear();  // 우리가 보낸 goal 을 취소하고 답을 기다린다 (실행기가 도는 동안에)
     {
       std::vector<std::thread> running;
       {
@@ -482,7 +583,7 @@ struct Ros2Bridge::Impl {
   std::shared_ptr<rclcpp::Executor> executor;
   rclcpp::CallbackGroup::SharedPtr group;
   std::vector<ServiceLink> services;
-  std::vector<std::shared_ptr<void>> actions;
+  std::vector<std::shared_ptr<void>> actions, to_ros_actions;
   std::mutex workers_mutex;
   std::vector<std::thread> workers;  // ROS→SRF 액션 실행 스레드
   std::atomic<bool> stopping{false};

@@ -8,6 +8,7 @@
 #include <type_traits>
 #include <vector>
 
+#include <builtin_interfaces/msg/duration.hpp>
 #include <builtin_interfaces/msg/time.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
@@ -24,6 +25,10 @@
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/set_bool.hpp>
 #include <std_srvs/srv/trigger.hpp>
+#ifdef SRF_ROS2_HAS_CONTROL
+#include <control_msgs/action/follow_joint_trajectory.hpp>
+#include "srf_engine/msgs/control_msgs.hpp"
+#endif
 #ifdef SRF_ROS2_HAS_NAV2
 #include <nav2_msgs/action/navigate_to_pose.hpp>
 #include "srf_nav/codecs.hpp"
@@ -54,6 +59,17 @@ inline builtin_interfaces::msg::Time to_ros_time(double seconds) {
 
 inline double from_ros_time(const builtin_interfaces::msg::Time& time) {
   return static_cast<double>(time.sec) + static_cast<double>(time.nanosec) * 1e-9;
+}
+
+inline builtin_interfaces::msg::Duration to_ros_duration(double seconds) {
+  const auto time = to_ros_time(seconds);
+  builtin_interfaces::msg::Duration duration;
+  duration.sec = time.sec;
+  duration.nanosec = time.nanosec;
+  return duration;
+}
+inline double from_ros_duration(const builtin_interfaces::msg::Duration& d) {
+  return static_cast<double>(d.sec) + static_cast<double>(d.nanosec) * 1e-9;
 }
 
 // ---- 원소 변환 선언 (정의는 아래) ----
@@ -297,20 +313,81 @@ inline void convert(const std_srvs::srv::Trigger::Response& in, srf_engine::msgs
   out.message = in.message;
 }
 
+#ifdef SRF_ROS2_HAS_CONTROL
+// ---- control_msgs/FollowJointTrajectory ----
+// ROS 에만 있는 것 (multi_dof_* · component_*_tolerance · 피드백의 index) 은 옮기지 않는다
+using FollowJointTrajectory = control_msgs::action::FollowJointTrajectory;
+namespace control = srf_engine::msgs::control;
+
+template <class In, class Out>
+void copy_point(const In& in, Out& out) {
+  out.positions = in.positions;
+  out.velocities = in.velocities;
+  out.accelerations = in.accelerations;
+  out.effort = in.effort;
+}
+inline void convert(const control::JointTrajectoryPoint& in, trajectory_msgs::msg::JointTrajectoryPoint& out) {
+  copy_point(in, out);
+  out.time_from_start = to_ros_duration(in.time_from_start);
+}
+inline void convert(const trajectory_msgs::msg::JointTrajectoryPoint& in, control::JointTrajectoryPoint& out) {
+  copy_point(in, out);
+  out.time_from_start = from_ros_duration(in.time_from_start);
+}
+template <class In, class Out>
+void copy_goal(const In& in, Out& out) {
+  convert(in.trajectory.header, out.trajectory.header);
+  out.trajectory.joint_names = in.trajectory.joint_names;
+  out.trajectory.points.resize(in.trajectory.points.size());
+  for (std::size_t i = 0; i < in.trajectory.points.size(); ++i) convert(in.trajectory.points[i], out.trajectory.points[i]);
+  const auto tolerances = [](const auto& from, auto& to) {
+    to.resize(from.size());
+    for (std::size_t i = 0; i < from.size(); ++i) {
+      to[i].name = from[i].name;
+      to[i].position = from[i].position;
+      to[i].velocity = from[i].velocity;
+      to[i].acceleration = from[i].acceleration;
+    }
+  };
+  tolerances(in.path_tolerance, out.path_tolerance);
+  tolerances(in.goal_tolerance, out.goal_tolerance);
+}
+inline void convert(const control::FollowJointTrajectoryGoal& in, FollowJointTrajectory::Goal& out) {
+  copy_goal(in, out);
+  out.goal_time_tolerance = to_ros_duration(in.goal_time_tolerance);
+}
+inline void convert(const FollowJointTrajectory::Goal& in, control::FollowJointTrajectoryGoal& out) {
+  copy_goal(in, out);
+  out.goal_time_tolerance = from_ros_duration(in.goal_time_tolerance);
+}
+template <class In, class Out>
+void copy_feedback(const In& in, Out& out) {
+  convert(in.header, out.header);
+  out.joint_names = in.joint_names;
+  convert(in.desired, out.desired);
+  convert(in.actual, out.actual);
+  convert(in.error, out.error);
+}
+inline void convert(const control::FollowJointTrajectoryFeedback& in, FollowJointTrajectory::Feedback& out) { copy_feedback(in, out); }
+inline void convert(const FollowJointTrajectory::Feedback& in, control::FollowJointTrajectoryFeedback& out) { copy_feedback(in, out); }
+inline void convert(const control::FollowJointTrajectoryResult& in, FollowJointTrajectory::Result& out) {
+  out.error_code = in.error_code;
+  out.error_string = in.error_string;
+}
+inline void convert(const FollowJointTrajectory::Result& in, control::FollowJointTrajectoryResult& out) {
+  out.error_code = in.error_code;
+  out.error_string = in.error_string;
+}
+// 까닭이 비어 있을 때만 채운다 (ROS 서버가 말한 것이 먼저다)
+inline void set_error(control::FollowJointTrajectoryResult& result, const std::string& why) {
+  if (result.error_code == control::FollowJointTrajectoryResult::SUCCESSFUL) result.error_code = control::FollowJointTrajectoryResult::INVALID_GOAL;
+  if (result.error_string.empty()) result.error_string = why;
+}
+#endif
+
 #ifdef SRF_ROS2_HAS_NAV2
 // ---- nav2_msgs/NavigateToPose ----
 using NavigateToPose = nav2_msgs::action::NavigateToPose;
-
-inline builtin_interfaces::msg::Duration to_ros_duration(double seconds) {
-  const auto time = to_ros_time(seconds);
-  builtin_interfaces::msg::Duration duration;
-  duration.sec = time.sec;
-  duration.nanosec = time.nanosec;
-  return duration;
-}
-inline double from_ros_duration(const builtin_interfaces::msg::Duration& d) {
-  return static_cast<double>(d.sec) + static_cast<double>(d.nanosec) * 1e-9;
-}
 
 inline void convert(const NavigateToPose::Goal& in, srf_nav::NavigateToPoseGoal& out) {
   convert(in.pose, out.pose);
@@ -339,6 +416,9 @@ inline void convert(const srf_nav::NavigateToPoseResult& in, NavigateToPose::Res
 inline void convert(const NavigateToPose::Result& in, srf_nav::NavigateToPoseResult& out) {
   out.error_code = in.error_code;
   out.error_msg = in.error_msg;
+}
+inline void set_error(srf_nav::NavigateToPoseResult& result, const std::string& why) {
+  if (result.error_msg.empty()) result.error_msg = why;
 }
 #endif
 

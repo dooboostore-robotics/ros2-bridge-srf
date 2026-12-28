@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `Ros2BridgeOptions::domain_id` and `discovery_range`: the ROS domain and how far to look for nodes, set by the App. They go before the environment variables.
 - Korean README.
+- `control_msgs/FollowJointTrajectory` action when `control_msgs` is available: srf moves the arms of a ros2_control robot.
+- `ActionRoute::check`: the App looks at a goal right before it goes to ROS and can refuse it. `ActionRoute::cancel_when_gone`: a goal is canceled when the App that sent it disconnects.
+
+### Fixed
+
+- A goal sent to ROS: a failed or canceled goal brings the result and the reason of the server; a server that dies or goes silent ends the goal instead of leaving it waiting; a goal accepted after the timeout is canceled; closing the bridge cancels the goals it sent; feedback that comes with the result no longer touches freed memory; a new goal does not wait for the running one.
 
 ### Removed
 
