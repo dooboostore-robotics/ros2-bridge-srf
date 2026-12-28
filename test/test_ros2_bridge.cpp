@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -23,6 +24,9 @@
 using namespace std::chrono_literals;
 
 namespace {
+
+// 셸의 ROS_DOMAIN_ID 가 진짜 로봇의 것이어도 시험은 여기서만 돈다. 직접 실행해도 (ctest 없이)
+[[maybe_unused]] const bool own_domain = setenv("ROS_DOMAIN_ID", "77", 1) == 0 && setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST", 1) == 0;
 
 // 테스트용 ROS 2 노드. 자기 실행기 스레드에서 돈다. App(브리지)보다 먼저 소멸해야 한다.
 struct RosPeer {
