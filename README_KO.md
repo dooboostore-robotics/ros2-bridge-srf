@@ -183,7 +183,7 @@ ros2 topic echo /pak/scan --qos-reliability best_effort
 | `--namespace NS` | ROS 2 쪽 토픽 앞에 붙일 이름 (`/pak` → `/pak/scan`) |
 | `--name NODE` | ROS 2 노드 이름 (기본 `srf_bridge`) |
 | `--config APP_YAML` | 앱의 보안을 켰을 때, `network` 에 열쇠가 있는 `app.yaml` ([피어 네트워크](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md)) |
-| `--key-file FILE` · `--server-key KEY` | 파일 없이 같은 것: 이 다리의 비밀 열쇠 · 앱의 공개 열쇠 |
+| `--secret-key-file FILE` · `--server-public-key KEY` | 파일 없이 같은 것: 이 다리의 비밀 열쇠 · 앱의 공개 열쇠 |
 | `-h`, `--help` | 쓰는 법 |
 
 - 따로 도는 프로세스는 **기본 토픽 목록** (아래 표) 만 잇는다. 서비스 · 액션 · 토픽을 더하는 옵션은 없다. 그것은 ① 로 (코드에서) 한다.

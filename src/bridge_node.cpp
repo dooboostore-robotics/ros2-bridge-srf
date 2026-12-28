@@ -22,12 +22,12 @@ std::atomic<bool> running{true};
 
 void usage(const std::string& program) {
   std::fprintf(stderr,
-               "usage: %s --server HOST:PORT [--namespace NS] [--name NODE] [--config APP_YAML] [--key-file FILE] [--server-key KEY]\n"
+               "usage: %s --server HOST:PORT [--namespace NS] [--name NODE] [--config APP_YAML] [--secret-key-file FILE] [--server-public-key KEY]\n"
                "  --server      the SRF app (its PeerNetwork address, e.g. 192.168.0.10:9000)\n"
                "  --namespace   prefix of the topics on the ROS 2 side (e.g. /pak -> /pak/scan)\n"
                "  --name        name of the ROS 2 node (default srf_bridge)\n"
                "  --config      app.yaml whose network section has the keys, when the security of the app is on\n"
-               "  --key-file    secret key of this bridge     --server-key   public key of the app\n",
+               "  --secret-key-file  secret key of this bridge     --server-public-key  public key of the app\n",
                program.c_str());
 }
 
@@ -39,14 +39,14 @@ int run(const srf_engine::Args& args) {
   srf_engine::Context::Options options;
   options.name = options.network.name = bridge_options.node_name;
   auto& network = options.network;
-  network.secret_key = srf_engine::net::key_argument(args);
-  const auto server_key = args.value("--server-key");
+  network.secret_key = srf_engine::net::secret_key_argument(args);
+  const auto server_public_key = args.value("--server-public-key");
   const auto config_file = args.value("--config");
   const auto config = config_file ? srf_engine::AppConfig::load(*config_file) : srf_engine::AppConfig();
-  config.add_tool_network(network, false, server_key ? std::optional<bool>(true) : std::nullopt);
-  srf_engine::net::PeerServer app_server(server.value_or(""), server_key.value_or(""));
+  config.add_tool_network(network, false, server_public_key ? std::optional<bool>(true) : std::nullopt);
+  srf_engine::net::PeerServer app_server(server.value_or(""), server_public_key.value_or(""));
   for (const auto& known : std::exchange(network.servers, {})) {  // 파일의 서버들은 열쇠를 찾는 데만 쓴다
-    if (!server_key && known.address == app_server.address) app_server.public_key = known.public_key;
+    if (!server_public_key && known.address == app_server.address) app_server.public_key = known.public_key;
   }
   network.servers = {app_server};
   network.trust_known_apps = true;  // cmd_vel 을 그 앱에 낸다

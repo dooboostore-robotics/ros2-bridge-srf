@@ -183,7 +183,7 @@ ros2 topic echo /pak/scan --qos-reliability best_effort
 | `--namespace NS` | Topic prefix on the ROS 2 side (`/pak` → `/pak/scan`) |
 | `--name NODE` | ROS 2 node name (default `srf_bridge`) |
 | `--config APP_YAML` | `app.yaml` whose `network` section has the keys, when the security of the app is on ([peer network](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md)) |
-| `--key-file FILE` · `--server-key KEY` | The same without a file: the secret key of this bridge · the public key of the app |
+| `--secret-key-file FILE` · `--server-public-key KEY` | The same without a file: the secret key of this bridge · the public key of the app |
 | `-h`, `--help` | Usage |
 
 - The standalone process bridges only the **default topic list** (table below). There are no options for adding services, actions or topics; use mode ① (code) for that.
