@@ -13,6 +13,7 @@
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
+#include <std_msgs/msg/string.hpp>
 #include <tf2_msgs/msg/tf_message.hpp>
 
 #include "srf_engine/app.hpp"
@@ -337,3 +338,53 @@ SRF_TEST(ros2_bridge_navigate_action_srf_to_ros) {
   }
 }
 #endif
+
+// 설정에 적은 도메인이 환경 변수보다 먼저다: 77 에서 도는 시험이 78 을 적으면 78 의 노드와만 말한다
+SRF_TEST(ros2_bridge_domain_of_the_options_wins) {
+  ros2_bridge_srf::Ros2BridgeOptions options;
+  options.topics = {{"text", "std_msgs/String", ros2_bridge_srf::Direction::RosToSrf, srf_engine::QOS_DEFAULT, ros2_bridge_srf::Reliability::Reliable, {}}};
+  options.domain_id = 78;
+  options.discovery_range = "LOCALHOST";
+  srf_engine::Context context;
+  ros2_bridge_srf::Ros2Bridge bridge(options);
+  bridge.start(context);
+  CHECK_EQ(std::size_t{78}, rclcpp::contexts::get_global_default_context()->get_domain_id());
+  std::mutex mutex;
+  std::string heard;
+  auto subscription = context.topics().subscribe<srf_engine::msgs::String>("text", [&](const srf_engine::msgs::String& text) {
+    std::lock_guard<std::mutex> lock(mutex);
+    heard += text.data;
+  });
+  {
+    std::vector<std::shared_ptr<rclcpp::Context>> contexts;
+    std::vector<rclcpp::Node::SharedPtr> nodes;
+    std::vector<rclcpp::Publisher<std_msgs::msg::String>::SharedPtr> publishers;
+    for (const std::size_t domain : {77, 78}) {
+      contexts.push_back(std::make_shared<rclcpp::Context>());
+      rclcpp::InitOptions init;
+      init.set_domain_id(domain);
+      contexts.back()->init(0, nullptr, init);
+      nodes.push_back(std::make_shared<rclcpp::Node>("speaker", rclcpp::NodeOptions().context(contexts.back())));
+      publishers.push_back(nodes.back()->create_publisher<std_msgs::msg::String>("/text", 10));
+    }
+    const auto speak = [&] {
+      for (std::size_t i = 0; i < publishers.size(); ++i) publishers[i]->publish(std_msgs::msg::String().set__data(i == 0 ? "x" : "o"));
+    };
+    CHECK(wait_until([&] { std::lock_guard<std::mutex> lock(mutex); return heard.size() > 5; }, 5s, speak));
+    std::lock_guard<std::mutex> lock(mutex);
+    CHECK(heard.find('x') == std::string::npos);
+  }
+  subscription.cancel();
+  ros2_bridge_srf::Ros2BridgeOptions wrong;
+  wrong.discovery_range = "NEARBY";
+  bridge.shutdown();
+  bool refused = false;
+  try {
+    ros2_bridge_srf::Ros2Bridge other(wrong);
+    other.start(context);
+  } catch (const std::invalid_argument&) {
+    refused = true;
+  }
+  CHECK(refused);
+}
+

@@ -63,6 +63,32 @@ rclcpp::QoS to_ros_qos(const TopicRoute& route) {
   return qos;
 }
 
+rclcpp::InitOptions init_options(const Ros2BridgeOptions& options) {
+  static const std::unordered_map<std::string, rmw_automatic_discovery_range_t> ranges{
+      {"LOCALHOST", RMW_AUTOMATIC_DISCOVERY_RANGE_LOCALHOST},
+      {"SUBNET", RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET},
+      {"OFF", RMW_AUTOMATIC_DISCOVERY_RANGE_OFF},
+      {"SYSTEM_DEFAULT", RMW_AUTOMATIC_DISCOVERY_RANGE_SYSTEM_DEFAULT}};
+  rcl_init_options_t raw = rcl_get_zero_initialized_init_options();
+  if (rcl_init_options_init(&raw, rcl_get_default_allocator()) != RCL_RET_OK) {
+    throw std::runtime_error("srf ros2 bridge: rcl_init_options_init failed");
+  }
+  if (!options.discovery_range.empty()) {
+    const auto range = ranges.find(options.discovery_range);
+    if (range == ranges.end()) {
+      (void)rcl_init_options_fini(&raw);
+      throw std::invalid_argument("srf ros2 bridge: discovery_range '" + options.discovery_range + "' is not LOCALHOST, SUBNET, OFF or SYSTEM_DEFAULT");
+    }
+    rcl_init_options_get_rmw_init_options(&raw)->discovery_options.automatic_discovery_range = range->second;
+  }
+  rclcpp::InitOptions made(raw);  // 복사한다
+  (void)rcl_init_options_fini(&raw);
+  if (options.domain_id) {
+    made.set_domain_id(*options.domain_id);
+  }
+  return made;
+}
+
 bool same_gid(const rmw_gid_t& a, const rmw_gid_t& b) {
   return std::equal(std::begin(a.data), std::end(a.data), std::begin(b.data));
 }
@@ -384,8 +410,10 @@ struct Ros2Bridge::Impl {
     }
     if (!rclcpp::ok()) {
       // 종료는 App이 맡는다: rclcpp가 SIGINT 핸들러를 설치하지 않게 한다.
-      rclcpp::init(0, nullptr, rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);
+      rclcpp::init(0, nullptr, init_options(options), rclcpp::SignalHandlerOptions::None);
       owns_rclcpp = true;
+    } else if (options.domain_id || !options.discovery_range.empty()) {
+      throw std::invalid_argument("srf ros2 bridge: rclcpp is already initialized, domain_id and discovery_range cannot be set");
     }
     node = std::make_shared<rclcpp::Node>(options.node_name);
     group = node->create_callback_group(rclcpp::CallbackGroupType::Reentrant);

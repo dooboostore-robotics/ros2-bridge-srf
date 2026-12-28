@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `Ros2BridgeOptions::domain_id` and `discovery_range`: the ROS domain and how far to look for nodes, set by the App. They go before the environment variables.
+
 ### Changed
 
 - Follows the current srf-engine (peer protocol 18): `srf_ros2_bridge_node` takes `--server` (was `--robot`) and keys (`--config`, `--key-file`, `--server-key`) instead of `--token`, and refuses arguments it does not know.

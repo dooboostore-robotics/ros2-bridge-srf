@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -59,6 +61,10 @@ struct Ros2BridgeOptions {
   std::vector<ServiceRoute> services;  // 기본은 없음 (필요한 것만 연다)
   std::vector<ActionRoute> actions;
   double call_timeout = 5.0;  // 서비스 호출 · 액션 응답 대기 (초)
+  // ROS 2 의 어디에 붙나. 안 적으면 환경 변수 (ROS_DOMAIN_ID · ROS_AUTOMATIC_DISCOVERY_RANGE) 대로, 적으면 환경보다 먼저다.
+  // 브리지가 rclcpp 를 초기화할 때만 정할 수 있다: 이미 초기화되어 있으면 start 가 std::invalid_argument
+  std::optional<std::size_t> domain_id;
+  std::string discovery_range;  // "LOCALHOST" (이 컴퓨터 안) · "SUBNET" · "OFF" · "SYSTEM_DEFAULT"
 };
 
 // SRF ↔ ROS 2 토픽 브리지.
