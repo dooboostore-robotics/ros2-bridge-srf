@@ -101,6 +101,8 @@ if(BUILD_TESTING)
   target_include_directories(srf_ros2_bridge_test PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests)
   target_link_libraries(srf_ros2_bridge_test PRIVATE srf_ros2_bridge)
   add_test(NAME srf_ros2_bridge_test COMMAND srf_ros2_bridge_test)
+  # 이 컴퓨터에 떠 있는 ROS 2 에 시험 메시지를 내지 않게: 따로 쓰는 도메인, 이 컴퓨터 안에서만
+  set_tests_properties(srf_ros2_bridge_test PROPERTIES ENVIRONMENT "ROS_DOMAIN_ID=77;ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST")
 endif()
 
 ament_package()

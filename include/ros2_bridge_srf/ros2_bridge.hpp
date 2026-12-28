@@ -63,7 +63,7 @@ struct Ros2BridgeOptions {
 
 // SRF ↔ ROS 2 토픽 브리지.
 //   - SRF 앱 안에서: srf_engine::App app(create, options, srf_engine::extensions(std::make_unique<Ros2Bridge>()));
-//   - 독립 프로세스: srf_ros2_bridge_node --robot <host>:<port>
+//   - 독립 프로세스: srf_ros2_bridge_node --server <host>:<port>
 // rclcpp가 아직 초기화되지 않았으면 직접 초기화하고(시그널 핸들러는 설치하지 않는다), 끝낼 때 정리한다.
 class Ros2Bridge final : public srf_engine::Extension {
  public:

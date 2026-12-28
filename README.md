@@ -32,7 +32,7 @@ flowchart LR
 | Mode | When | Cost |
 |---|---|---|
 | **Inside the app** `srf_engine::App(..., srf_engine::extensions(std::make_unique<Ros2Bridge>()))` | When one process is enough | No serialization or TCP; one copy for message conversion |
-| **Standalone process** `srf_ros2_bridge_node --robot HOST:PORT` | When you want the robot ROS-free and connect only on the PC | One extra PeerNetwork hop (loopback ~0.1 ms) |
+| **Standalone process** `srf_ros2_bridge_node --server HOST:PORT` | When you want the robot ROS-free and connect only on the PC | One extra PeerNetwork hop (loopback ~0.1 ms) |
 
 ## Getting started
 
@@ -97,12 +97,12 @@ You should see `100% tests passed, 0 tests failed out of 1` (`srf_ros2_bridge_te
 ### 6. Try it
 
 ```bash
-./build/srf_ros2_bridge_node --robot 127.0.0.1:9000 &
+./build/srf_ros2_bridge_node --server 127.0.0.1:9000 &
 sleep 2 && ros2 node list && ros2 topic list
 kill %1
 ```
 
-The standalone bridge comes up as the ROS 2 node `/srf_bridge` and offers the [default topics](#default-topics) on the ROS side — `ros2 topic list` shows `/scan`, `/odom`, `/imu`, `/joint_states`, `/map`, `/tf`, `/tf_static`, `/cmd_vel`. Nothing flows until an SRF robot listens at `--robot` (for example the [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) demo with `--server 9000`); then `ros2 topic echo /scan --qos-reliability best_effort` prints its scans and rviz2 can show them.
+The standalone bridge comes up as the ROS 2 node `/srf_bridge` and offers the [default topics](#default-topics) on the ROS side — `ros2 topic list` shows `/scan`, `/odom`, `/imu`, `/joint_states`, `/map`, `/tf`, `/tf_static`, `/cmd_vel`. Nothing flows until an SRF robot listens at `--server` (for example the [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) demo with `--server 9000`); then `ros2 topic echo /scan --qos-reliability best_effort` prints its scans and rviz2 can show them.
 
 ### 7. Use it in your project
 
@@ -169,20 +169,21 @@ target_link_libraries(my_app PRIVATE ros2_bridge_srf::ros2_bridge_srf)   # add_s
 ### ② Standalone process
 
 ```bash
-srf_ros2_bridge_node --robot 192.168.0.10:9000 --namespace /pak
+srf_ros2_bridge_node --server 192.168.0.10:9000 --namespace /pak
 ros2 topic echo /pak/scan --qos-reliability best_effort
 ```
 
 | Option | Meaning |
 |---|---|
-| `--robot HOST:PORT` | **Required.** PeerNetwork address of the SRF app |
+| `--server HOST:PORT` | **Required.** PeerNetwork address of the SRF app |
 | `--namespace NS` | Topic prefix on the ROS 2 side (`/pak` → `/pak/scan`) |
 | `--name NODE` | ROS 2 node name (default `srf_bridge`) |
-| `--token TOKEN` | When the robot requires token authentication |
+| `--config APP_YAML` | `app.yaml` whose `network` section has the keys, when the security of the app is on ([peer network](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md)) |
+| `--key-file FILE` · `--server-key KEY` | The same without a file: the secret key of this bridge · the public key of the app |
 | `-h`, `--help` | Usage |
 
 - The standalone process bridges only the **default topic list** (table below). There are no options for adding services, actions or topics; use mode ① (code) for that.
-- Unlike the `srf` command, this executable does not read the `SRF_ROBOT` / `SRF_TOKEN` environment variables.
+- Unlike the `srf` command, this executable does not read the `SRF_SERVER` environment variable.
 
 ### Default topics
 
