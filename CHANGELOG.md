@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `Ros2BridgeOptions::domain_id` and `discovery_range`: the ROS domain and how far to look for nodes, set by the App. They go before the environment variables.
+- Korean README.
+
+### Removed
+
+- The `/rosout` and `/parameter_events` publishers and the parameter and type description services of the bridge's ROS node: it opens only the routes it was given.
 
 ### Changed
 

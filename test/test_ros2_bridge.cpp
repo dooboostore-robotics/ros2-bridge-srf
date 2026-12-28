@@ -26,7 +26,7 @@ using namespace std::chrono_literals;
 namespace {
 
 // 셸의 ROS_DOMAIN_ID 가 진짜 로봇의 것이어도 시험은 여기서만 돈다. 직접 실행해도 (ctest 없이)
-[[maybe_unused]] const bool own_domain = setenv("ROS_DOMAIN_ID", "77", 1) == 0 && setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST", 1) == 0;
+[[maybe_unused]] const bool own_domain = setenv("ROS_DOMAIN_ID", "77", 1) == 0 && setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST", 1) == 0 && unsetenv("ROS_STATIC_PEERS") == 0;
 
 // 테스트용 ROS 2 노드. 자기 실행기 스레드에서 돈다. App(브리지)보다 먼저 소멸해야 한다.
 struct RosPeer {
@@ -268,10 +268,11 @@ SRF_TEST(ros2_bridge_navigate_action_ros_to_srf) {
   SrfNav navigator(app.context(), "navigate_to_pose",
                    [&](srf_engine::ServerGoalHandle<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback>& h) {
                      goal_x = h.goal().pose.pose.position.x;
+                     std::this_thread::sleep_for(200ms);  // 받았다는 답보다 먼저 닿은 피드백은 rclcpp 가 버린다
                      srf_nav::NavigateToPoseFeedback feedback;
                      feedback.distance_remaining = 0.5;
                      h.publish_feedback(feedback);
-                     std::this_thread::sleep_for(100ms);
+                     std::this_thread::sleep_for(200ms);
                      srf_nav::NavigateToPoseResult result;
                      result.error_msg = "arrived";
                      return result;
@@ -314,10 +315,11 @@ SRF_TEST(ros2_bridge_navigate_action_srf_to_ros) {
       [&](std::shared_ptr<Handle> handle) {
         std::lock_guard<std::mutex> lock(workers_mutex);
         workers.emplace_back([handle] {
+          std::this_thread::sleep_for(200ms);  // 받았다는 답보다 먼저 닿은 피드백은 rclcpp 가 버린다
           auto feedback = std::make_shared<Nav::Feedback>();
           feedback->distance_remaining = 2.0F;
           handle->publish_feedback(feedback);
-          std::this_thread::sleep_for(100ms);
+          std::this_thread::sleep_for(200ms);
           auto result = std::make_shared<Nav::Result>();
           result->error_msg = "ros done x=" + std::to_string(handle->get_goal()->pose.pose.position.x);
           handle->succeed(result);
@@ -342,6 +344,24 @@ SRF_TEST(ros2_bridge_navigate_action_srf_to_ros) {
   }
 }
 #endif
+
+// 노드는 적은 길만 연다: 받기만 하게 했으면 ROS 에 내는 것도, 서비스도 없다
+SRF_TEST(ros2_bridge_opens_only_its_routes) {
+  ros2_bridge_srf::Ros2BridgeOptions options;
+  options.node_name = "quiet_bridge";
+  options.topics = {{"text", "std_msgs/String", ros2_bridge_srf::Direction::RosToSrf, srf_engine::QOS_DEFAULT, ros2_bridge_srf::Reliability::Reliable, {}}};
+  srf_engine::App app([](srf_engine::Context&) { return std::vector<std::unique_ptr<srf_engine::Node>>{}; }, {}, srf_engine::extensions(std::make_unique<ros2_bridge_srf::Ros2Bridge>(options)));
+  RosPeer peer;
+  const auto graph = peer.node->get_node_graph_interface();
+  const auto subscribed = [&] {
+    const auto names = graph->get_node_names();
+    return std::find(names.begin(), names.end(), "/quiet_bridge") != names.end() && graph->get_subscriber_names_and_types_by_node("quiet_bridge", "/").count("/text") == 1;
+  };
+  CHECK(wait_until(subscribed, 5s));
+  std::this_thread::sleep_for(300ms);
+  CHECK_EQ(std::size_t{0}, graph->get_publisher_names_and_types_by_node("quiet_bridge", "/").size());
+  CHECK_EQ(std::size_t{0}, graph->get_service_names_and_types_by_node("quiet_bridge", "/").size());
+}
 
 // 설정에 적은 도메인이 환경 변수보다 먼저다: 77 에서 도는 시험이 78 을 적으면 78 의 노드와만 말한다
 SRF_TEST(ros2_bridge_domain_of_the_options_wins) {

@@ -1,3 +1,5 @@
+English · [한국어](README_KO.md)
+
 # ros2-bridge-srf — SRF ↔ ROS 2
 
 > **In one line**: a bridge that connects SRF topics, services and actions to ROS 2. The SRF engine knows nothing about ROS; the ROS 2 libraries only end up in programs that link this package.
@@ -164,6 +166,8 @@ target_link_libraries(my_app PRIVATE ros2_bridge_srf::ros2_bridge_srf)   # add_s
 ```
 
 - The bridge starts before the nodes, so latched topics that nodes publish during construction (`map`, `tf_static`) also reach ROS.
+- Which ROS 2 it joins: `bridge.domain_id = 99` and `bridge.discovery_range = "LOCALHOST"` (`SUBNET` · `LOCALHOST` · `OFF` · `SYSTEM_DEFAULT`). They go before `ROS_DOMAIN_ID` and `ROS_AUTOMATIC_DISCOVERY_RANGE`, so that a value left in a shell does not join another robot; not set, the environment decides. `rclcpp` must not be initialized yet, or `start()` throws.
+- The ROS node opens only the routes you give it. It has no `/rosout`, no `/parameter_events` and no parameter services: with `RosToSrf` topics alone, it only receives.
 - If `rclcpp` is not initialized, the bridge initializes it (without installing signal handlers) and cleans it up on exit. `App` handles shutdown.
 
 ### ② Standalone process

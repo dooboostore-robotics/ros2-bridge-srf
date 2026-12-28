@@ -415,7 +415,8 @@ struct Ros2Bridge::Impl {
     } else if (options.domain_id || !options.discovery_range.empty()) {
       throw std::invalid_argument("srf ros2 bridge: rclcpp is already initialized, domain_id and discovery_range cannot be set");
     }
-    node = std::make_shared<rclcpp::Node>(options.node_name);
+    // 적은 길만 연다: 노드가 스스로 내는 /rosout · /parameter_events 와 파라미터 · 타입 서비스는 끈다 (이 노드에는 파라미터가 없다)
+    node = std::make_shared<rclcpp::Node>(options.node_name, rclcpp::NodeOptions().enable_rosout(false).start_parameter_event_publisher(false).start_parameter_services(false).append_parameter_override("start_type_description_service", false));
     group = node->create_callback_group(rclcpp::CallbackGroupType::Reentrant);
     for (const auto& route : options.topics) {
       links.push_back(table().at(route.type)(*this, route, ros_topic_for(route)));
