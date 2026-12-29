@@ -198,7 +198,8 @@ SRF_TEST(ros2_bridge_tf_both_directions_without_echo) {
 #include <std_srvs/srv/set_bool.hpp>
 #include <std_srvs/srv/trigger.hpp>
 
-#include "srf_engine/action.hpp"
+#include "srf_engine/action/action_client.hpp"
+#include "srf_engine/action/action_server.hpp"
 
 namespace {
 
